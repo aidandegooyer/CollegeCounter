@@ -4,7 +4,7 @@ services:
   proxy:
     # Maintained image name (jwilder/ is the legacy alias). Pinned so upgrades
     # are deliberate; bump when a release ships a patched nginx.
-    image: nginxproxy/nginx-proxy:1.11.7
+    image: nginxproxy/nginx-proxy:1.11.8
     restart: always
     ports:
       - "80:80"
