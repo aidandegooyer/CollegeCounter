@@ -6,20 +6,36 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import logo from "../assets/0.1x/C Logo@0.1x.png";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 function Navbar() {
   const location = useLocation();
+  // Publish the bar's height, so pages can pin things just below it
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const observer = new ResizeObserver(() =>
+      document.documentElement.style.setProperty(
+        "--navbar-height",
+        `${nav.offsetHeight}px`,
+      ),
+    );
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
 
   const isDevelopment =
     import.meta.env.VITE_API_BASE_URL?.includes("localhost") ||
     import.meta.env.VITE_API_BASE_URL?.includes("127.0.0.1");
 
   return (
-    <nav className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md">
+    <nav
+      ref={navRef}
+      className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md">
       {isDevelopment && (
         <div className="mb-4 bg-yellow-500 px-4 py-2 text-center text-sm font-semibold text-black">
           🚧 DEVELOPMENT MODE - Using local API

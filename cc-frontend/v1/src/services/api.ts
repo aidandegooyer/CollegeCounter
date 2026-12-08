@@ -1271,6 +1271,9 @@ export interface CreateMatchResponse {
   score_team2: number;
   platform: string;
   elo?: MatchElo;
+  // Set by updates when the outcome changed on a match whose Elo was applied
+  // before changes were tracked, so it couldn't be reverted
+  elo_warning?: string | null;
   season?: {
     id: string;
     name: string;

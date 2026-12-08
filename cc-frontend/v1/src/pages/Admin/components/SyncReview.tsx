@@ -10,6 +10,8 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { useConfirm } from "../lib/feedback";
+import { useRefresh } from "../lib/queries";
 
 // The backend's error message from a failed API call, if it sent one
 function apiErrorMessage(err: unknown, fallback: string) {
@@ -27,6 +29,8 @@ function SyncReview() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   // For matches that leave the list, so their row's note would go with them
   const [message, setMessage] = useState("");
+  const confirm = useConfirm();
+  const refresh = useRefresh();
 
   const load = () => {
     fetchSyncReview()
@@ -68,6 +72,7 @@ function SyncReview() {
         );
       }
       load();
+      refresh("matches");
     } catch (err) {
       console.error("Retry failed:", err);
       note(match.id, apiErrorMessage(err, "Retry failed."));
@@ -77,15 +82,19 @@ function SyncReview() {
   };
 
   const cancel = async (match: SyncReviewMatch) => {
-    if (
-      !window.confirm(`Mark ${match.team1} vs ${match.team2} as cancelled?`)
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: `Mark ${match.team1} vs ${match.team2} as cancelled?`,
+      description:
+        "It stops being refreshed and shows as cancelled on the site. You can change it back from the match's editor.",
+      confirmLabel: "Mark cancelled",
+      destructive: true,
+    });
+    if (!ok) return;
     setBusyId(match.id);
     try {
       await updateMatch(match.id, { status: "cancelled" });
       load();
+      refresh("matches");
     } catch (err) {
       console.error("Cancel failed:", err);
       note(match.id, apiErrorMessage(err, "Couldn't cancel the match."));
@@ -141,7 +150,7 @@ function SyncReview() {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <Link
-                  to={`/matches/${match.id}`}
+                  to={`/admin/matches/${match.id}`}
                   className="font-semibold hover:underline"
                 >
                   {match.team1} vs {match.team2}
