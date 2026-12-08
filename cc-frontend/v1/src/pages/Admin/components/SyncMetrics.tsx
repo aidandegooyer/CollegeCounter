@@ -140,7 +140,7 @@ function SyncMetrics() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3 @3xl:grid-cols-5">
         <Stat label="Last refresh" value={ago(status.last_synced_at)} />
         <Stat label="Worker" value={workerLabel} warn={status.worker_behind} />
         <Stat label="Due now" value={dueNow} />
@@ -152,7 +152,7 @@ function SyncMetrics() {
         <Stat label="Stopped (needs review)" value={status.disabled} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl:grid-cols-2">
         <div>
           <h3 className="mb-2 font-semibold">By platform</h3>
           <Table>
@@ -222,7 +222,7 @@ function SyncMetrics() {
               <li key={row.match_id} className="rounded-xl border-2 p-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Link
-                    to={`/matches/${row.match_id}`}
+                    to={`/admin/matches/${row.match_id}`}
                     className="font-semibold hover:underline"
                   >
                     {row.team1} vs {row.team2}

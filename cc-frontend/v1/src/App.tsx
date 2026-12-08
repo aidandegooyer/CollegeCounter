@@ -1,4 +1,10 @@
-import { BrowserRouter, Route, Routes, Navigate } from "react-router";
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  Navigate,
+  useLocation,
+} from "react-router";
 
 import { initializeApp } from "firebase/app";
 
@@ -43,6 +49,7 @@ const isDevelopment =
 initializeApp(firebaseConfig);
 
 function ProtectedRoute({ children }: { children: React.ReactElement }) {
+  const location = useLocation();
   // Bypass auth in development mode
   const [loading, setLoading] = useState(!isDevelopment);
   const [user, setUser] = useState<Pick<User, "email" | "displayName"> | null>(
@@ -62,7 +69,14 @@ function ProtectedRoute({ children }: { children: React.ReactElement }) {
 
   if (loading) return null; // or a spinner
 
-  if (!user) return <Navigate to="/signin" replace />;
+  if (!user)
+    return (
+      <Navigate
+        to="/signin"
+        replace
+        state={{ from: location.pathname + location.search }}
+      />
+    );
 
   return children;
 }
@@ -89,7 +103,7 @@ function App() {
             <Route path="/matches/:id" element={<Match />} />
             <Route path="/events/:id" element={<Event />} />
             <Route
-              path="/admin"
+              path="/admin/*"
               element={
                 <ProtectedRoute>
                   <Admin />
