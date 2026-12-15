@@ -3,13 +3,14 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Max
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from ..divisions import division_seasons
 from ..middleware import firebase_auth_required
-from ..models import Competition, Division, Event, Season
+from ..models import Competition, Division, Event, League, Season
 from .groups import _error, _parse_uuid
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ def serialize_divisions(divisions):
     return [
         {
             "id": str(division.id),
-            "league": division.league,
+            "league": division.league_id,
             "name": division.name,
             "order": division.order,
             "playoff_spots": division.playoff_spots,
@@ -124,6 +125,8 @@ def league_divisions(request, league):
         "playoff_spots": 4                 // Optional; null for none
     }
     """
+    if not League.objects.filter(slug=league).exists():
+        return _error(f'League "{league}" not found', status.HTTP_404_NOT_FOUND)
     if request.method == "POST":
         fields, error = _clean_fields(request.data, league)
         if error:
@@ -131,9 +134,13 @@ def league_divisions(request, league):
         competitions = fields.pop("competitions", [])
         events = fields.pop("events", [])
         with transaction.atomic():
+            # After the last, even if deletes left gaps in the numbering
+            last = Division.objects.filter(league=league).aggregate(
+                last=Max("order")
+            )["last"]
             division = Division.objects.create(
-                league=league,
-                order=Division.objects.filter(league=league).count(),
+                league_id=league,
+                order=0 if last is None else last + 1,
                 **fields,
             )
             division.competitions.set(competitions)
@@ -173,7 +180,7 @@ def division_detail(request, division_id):
         logger.info(f"Deleted division {name}")
         return Response({"message": f"Deleted division {name}"})
 
-    fields, error = _clean_fields(request.data, division.league, division)
+    fields, error = _clean_fields(request.data, division.league_id, division)
     if error:
         return error
     competitions = fields.pop("competitions", None)
@@ -199,6 +206,8 @@ def order_divisions(request, league):
     Set the order a league's divisions show in.
     {"division_ids": ["uuid", ...]} // Every division of the league, once
     """
+    if not League.objects.filter(slug=league).exists():
+        return _error(f'League "{league}" not found', status.HTTP_404_NOT_FOUND)
     ids = request.data.get("division_ids")
     if not isinstance(ids, list):
         return _error("division_ids must be a list")

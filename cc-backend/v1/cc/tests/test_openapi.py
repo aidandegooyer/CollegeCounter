@@ -18,6 +18,7 @@ from cc.models import (
     Competition,
     CustomEvent,
     Division,
+    League,
     Event,
     EventMatch,
     Group,
@@ -235,10 +236,10 @@ class ResponsesMatchSchemaTests(PublicFixtures, TestCase):
     def test_league(self):
         self.competition.url = "https://example.com/league"
         self.competition.save()
-        division = Division.objects.create(league="pcl", name="D1", playoff_spots=1)
+        division = Division.objects.create(league_id="pcl", name="D1", playoff_spots=1)
         division.competitions.add(self.competition)
         division.events.add(self.event)
-        Division.objects.create(league="pcl", name="Empty")
+        Division.objects.create(league_id="pcl", name="Empty")
         group = Group.objects.create(name="Group A", division=division, season=self.season)
         group.teams.set([self.alpha, self.bravo])
         bracket = PlayoffBracket.objects.create(
@@ -257,6 +258,11 @@ class ResponsesMatchSchemaTests(PublicFixtures, TestCase):
         empty = self.assert_matches_schema("public_league", "league=nobody")
         self.assertIsNone(empty["season"])
 
+    def test_leagues(self):
+        League.objects.filter(slug="pcl").update(picture="https://example.com/pcl.png")
+        data = self.assert_matches_schema("public_leagues")
+        self.assertEqual(data["results"][0]["slug"], "pcl")
+
     def test_every_documented_endpoint_has_a_test_here(self):
         documented = {
             operation["operationId"]
@@ -268,7 +274,7 @@ class ResponsesMatchSchemaTests(PublicFixtures, TestCase):
             "list_competitions", "list_rankings", "list_ranking_items",
             "get_team_current_ranking", "get_team_ranking_history",
             "get_team_recent_form", "list_events", "get_event",
-            "get_league",
+            "get_league", "list_leagues",
         }
         self.assertEqual(
             documented, expected, "Add a response test above for each new endpoint"

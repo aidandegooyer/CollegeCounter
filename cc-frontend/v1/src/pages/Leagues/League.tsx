@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, ExternalLink, Trophy } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,27 +25,43 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useInfinitePublicMatches,
   usePublicLeague,
+  usePublicLeagues,
   usePublicMatches,
 } from "@/services/hooks";
 import { LiveIndicator } from "@/components/LiveIndicator";
 import type {
   LeagueDivision,
-  LeagueEvent,
   LeagueGroup,
   LeagueTeam,
+  LeagueInfo,
   PublicMatch,
 } from "@/services/api";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { cn } from "@/lib/utils";
 import { NotFoundPage } from "@/pages/Utility/NotFoundPage";
-import { LEAGUES, type League as LeagueInfo } from "./leagueData";
+import { LeagueLogo } from "@/components/LeagueLogo";
 
 // A league's page, one season at a time: a tab per division, each with
-// Groups, Playoffs, Events, Matches, Results and Teams tabs (Playoffs and
-// Events only when it has some). Divisions are set up in Admin > Leagues.
+// Groups, Playoffs, Matches, Results and Teams tabs (Playoffs only when it
+// has a bracket). Divisions are set up in Admin > Leagues.
 export function League() {
   const { league: slug } = useParams();
-  const league = LEAGUES.find((l) => l.slug === slug);
+  const { data: leagues, isLoading } = usePublicLeagues();
+  const league = leagues?.find((l) => l.slug === slug);
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner />
+      </div>
+    );
+  }
+  if (!leagues) {
+    return (
+      <p className="text-destructive py-16 text-center">
+        Failed to load this league.
+      </p>
+    );
+  }
   if (!league) return <NotFoundPage />;
   return <LeagueContent key={league.slug} league={league} />;
 }
@@ -90,31 +106,24 @@ function LeagueContent({ league }: { league: LeagueInfo }) {
     <div className="app-container mx-4 flex justify-center">
       <div className="w-full max-w-[1000px]">
         <div className="mt-4">
-          <NavLink
-            to="/leagues"
-            className="text-muted-foreground hover:text-foreground mb-2 inline-flex items-center gap-1 text-sm"
-          >
-            <ArrowLeft size={14} />
-            All leagues
-          </NavLink>
           <div className="flex items-center gap-4">
-            {league.logo && (
-              <img
-                src={league.logo}
-                alt=""
-                className={cn(
-                  "size-14 shrink-0 rounded-lg object-contain sm:size-16",
-                  league.logoOnLight && "bg-white/90 p-1.5",
-                )}
-              />
-            )}
+            <LeagueLogo
+              league={league}
+              hideMissing
+              className="size-14 rounded-lg sm:size-16"
+            />
             <div className="min-w-0">
               <h1>{league.title}</h1>
-              {league.fullName !== league.title && (
-                <p className="text-lg font-medium">{league.fullName}</p>
+              {league.full_name && league.full_name !== league.title && (
+                <p className="text-lg font-medium">{league.full_name}</p>
               )}
             </div>
           </div>
+          {league.description && (
+            <p className="text-muted-foreground mt-3 max-w-prose whitespace-pre-line">
+              {league.description}
+            </p>
+          )}
           <hr />
         </div>
 
@@ -258,11 +267,6 @@ function DivisionSection({
                 Playoffs
               </TabsTrigger>
             )}
-            {division.events.length > 0 && (
-              <TabsTrigger value="events" className={TRIGGER_CLASS}>
-                Events
-              </TabsTrigger>
-            )}
             <TabsTrigger value="matches" className={TRIGGER_CLASS}>
               Matches
             </TabsTrigger>
@@ -281,11 +285,6 @@ function DivisionSection({
         {division.playoffs.length > 0 && (
           <TabsContent value="playoffs">
             <PlayoffsView division={division} />
-          </TabsContent>
-        )}
-        {division.events.length > 0 && (
-          <TabsContent value="events">
-            <EventsList events={division.events} />
           </TabsContent>
         )}
         <TabsContent value="teams">
@@ -310,55 +309,6 @@ function DivisionSection({
     </section>
   );
 }
-
-// The division's events that season, as cards linking to their pages
-function EventsList({ events }: { events: LeagueEvent[] }) {
-  const dates = (event: LeagueEvent) => {
-    const start = formatEventDate(event.start_date);
-    const end = formatEventDate(event.end_date);
-    return start === end ? start : `${start} – ${end}`;
-  };
-  return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {events.map((event) => (
-        <NavLink
-          key={event.id}
-          to={`/events/${event.id}`}
-          className="hover:bg-muted/50 flex items-center gap-4 rounded-lg border p-3 transition-colors"
-        >
-          {event.picture ? (
-            <img
-              src={event.picture}
-              alt=""
-              className="size-14 shrink-0 rounded-md object-contain"
-            />
-          ) : (
-            <span className="bg-muted flex size-14 shrink-0 items-center justify-center rounded-md">
-              <Trophy className="text-muted-foreground size-6" />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-lg font-semibold">{event.name}</h3>
-            <p className="text-muted-foreground text-sm">{dates(event)}</p>
-            {event.winner && (
-              <p className="mt-1 flex items-center gap-1.5 text-sm">
-                <Trophy className="size-4 shrink-0 text-yellow-500" />
-                <span className="truncate">{event.winner.name}</span>
-              </p>
-            )}
-          </div>
-        </NavLink>
-      ))}
-    </div>
-  );
-}
-
-const formatEventDate = (date: string) =>
-  new Date(date).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 
 function PlayoffsView({ division }: { division: LeagueDivision }) {
   if (!division.playoffs.length) {

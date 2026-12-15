@@ -31,7 +31,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .models import Event, Player, Team
+from .models import Event, League, Player, Team
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ FETCH_HEADERS = {
 }
 
 # Bucket prefix for each model with a picture
-KINDS = {"teams": Team, "players": Player, "events": Event}
+KINDS = {"teams": Team, "players": Player, "events": Event, "leagues": League}
 
 # What a failed upload or copy raises when the bucket itself is the problem
 StorageError = (BotoCoreError, ClientError)

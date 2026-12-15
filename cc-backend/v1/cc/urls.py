@@ -112,6 +112,15 @@ urlpatterns = [
         views.delete_playoff_bracket,
         name="delete_playoff_bracket",
     ),
+    # Leagues (order/ before <slug:league>/, which would match it)
+    path("leagues/", views.leagues, name="leagues"),
+    path("leagues/order/", views.order_leagues, name="order_leagues"),
+    path("leagues/<slug:league>/", views.league_detail, name="league_detail"),
+    path(
+        "leagues/<slug:league>/picture/",
+        image_views.upload_league_picture,
+        name="upload_league_picture",
+    ),
     # League divisions and the competitions in each
     path(
         "leagues/<slug:league>/divisions/",

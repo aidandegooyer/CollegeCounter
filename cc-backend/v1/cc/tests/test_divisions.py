@@ -111,9 +111,9 @@ class DivisionAdminTests(Fixtures, TestCase):
         self.assertEqual(Division.objects.count(), 2)
 
     def test_update(self):
-        division = Division.objects.create(league="necc", name="D1", playoff_spots=2)
+        division = Division.objects.create(league_id="necc", name="D1", playoff_spots=2)
         division.competitions.add(self.competition)
-        Division.objects.create(league="necc", name="D2")
+        Division.objects.create(league_id="necc", name="D2")
         url = reverse("division_detail", args=[division.id])
 
         response = self.client.patch(
@@ -141,7 +141,7 @@ class DivisionAdminTests(Fixtures, TestCase):
         )
 
     def test_delete_keeps_competitions(self):
-        division = Division.objects.create(league="necc", name="D1")
+        division = Division.objects.create(league_id="necc", name="D1")
         division.competitions.add(self.competition)
         Group.objects.create(name="A", division=division, season=self.season)
         PlayoffBracket.objects.create(division=division, season=self.season, round_sizes=[2, 1])
@@ -154,9 +154,9 @@ class DivisionAdminTests(Fixtures, TestCase):
         self.assertTrue(Competition.objects.filter(id=self.competition.id).exists())
 
     def test_order(self):
-        d1 = Division.objects.create(league="necc", name="D1", order=0)
-        d2 = Division.objects.create(league="necc", name="D2", order=1)
-        Division.objects.create(league="pcl", name="Other")
+        d1 = Division.objects.create(league_id="necc", name="D1", order=0)
+        d2 = Division.objects.create(league_id="necc", name="D2", order=1)
+        Division.objects.create(league_id="pcl", name="Other")
         url = reverse("order_divisions", args=["necc"])
 
         response = self.client.put(
@@ -185,9 +185,9 @@ class PublicLeagueTests(Fixtures, TestCase):
         self.client = APIClient()
         self.charlie = Team.objects.create(name="Charlie")
         self.d1 = Division.objects.create(
-            league="necc", name="D1", order=0, playoff_spots=1
+            league_id="necc", name="D1", order=0, playoff_spots=1
         )
-        self.d2 = Division.objects.create(league="necc", name="D2", order=1)
+        self.d2 = Division.objects.create(league_id="necc", name="D2", order=1)
         self.d1.competitions.add(self.competition)
 
     def get(self, **params):

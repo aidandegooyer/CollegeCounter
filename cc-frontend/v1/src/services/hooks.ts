@@ -10,6 +10,7 @@ import {
   fetchPublicMatches,
   fetchPublicCompetitions,
   fetchPublicLeague,
+  fetchPublicLeagues,
   fetchPublicSeasons,
   fetchPublicRankings,
   fetchPublicRankingItems,
@@ -187,6 +188,15 @@ export function usePublicCompetitions(
     queryFn: () => fetchPublicCompetitions(params),
     staleTime: DEFAULT_STALE_TIME,
     ...options,
+  });
+}
+
+// Every league, in the order the site shows them
+export function usePublicLeagues() {
+  return useQuery({
+    queryKey: ["public", "leagues"],
+    queryFn: fetchPublicLeagues,
+    staleTime: DEFAULT_STALE_TIME,
   });
 }
 

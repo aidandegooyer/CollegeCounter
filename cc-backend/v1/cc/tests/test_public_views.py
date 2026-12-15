@@ -294,9 +294,9 @@ class PublicMatchesTests(PublicFixtures, TestCase):
         playoffs = Competition.objects.create(name="Spring Playoffs")
         self.m3.competition = playoffs
         self.m3.save()
-        division = Division.objects.create(league="necc", name="D1")
+        division = Division.objects.create(league_id="necc", name="D1")
         division.competitions.set([self.competition, playoffs])
-        Division.objects.create(league="pcl", name="Other").competitions.add(
+        Division.objects.create(league_id="pcl", name="Other").competitions.add(
             self.competition
         )
         self.assertEqual(

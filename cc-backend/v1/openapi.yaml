@@ -237,6 +237,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Throttled'
           description: Too many requests from this IP; see Retry-After
+  /v1/public/leagues:
+    get:
+      operationId: list_leagues
+      description: Every league the site covers, in the order the site shows them.
+      summary: List leagues
+      tags:
+      - public
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeagueInfoList'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Throttled'
+          description: Too many requests from this IP; see Retry-After
   /v1/public/matches:
     get:
       operationId: list_matches
@@ -1287,6 +1307,50 @@ components:
       - picture
       - start_date
       - winner
+    LeagueInfo:
+      type: object
+      properties:
+        slug:
+          type: string
+          description: Its page is /leagues/<slug>
+        title:
+          type: string
+          description: Short name, e.g. "NECC"
+        full_name:
+          type: string
+          description: May be empty
+        abbreviation:
+          type: string
+          description: May be empty
+        description:
+          type: string
+          description: May be empty
+        picture:
+          type:
+          - string
+          - 'null'
+          format: uri
+          description: Logo
+        logo_on_light:
+          type: boolean
+          description: Show the logo on a light backdrop (it's dark)
+      required:
+      - abbreviation
+      - description
+      - full_name
+      - logo_on_light
+      - picture
+      - slug
+      - title
+    LeagueInfoList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueInfo'
+      required:
+      - results
     LeagueTeam:
       type: object
       properties:

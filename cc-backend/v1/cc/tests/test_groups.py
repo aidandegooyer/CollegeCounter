@@ -27,7 +27,7 @@ class GroupFixtures(Fixtures):
         super().make_base()
         self.charlie = Team.objects.create(name="Charlie")
         self.delta = Team.objects.create(name="Delta")
-        self.division = Division.objects.create(league="necc", name="D1")
+        self.division = Division.objects.create(league_id="necc", name="D1")
         self.division.competitions.add(self.competition)
         for team in (self.alpha, self.bravo, self.charlie, self.delta):
             Participant.objects.create(
@@ -111,7 +111,7 @@ class GroupAdminTests(GroupFixtures, TestCase):
 
     def test_same_name_in_another_division_is_allowed(self):
         self.create()
-        other = Division.objects.create(league="necc", name="D2")
+        other = Division.objects.create(league_id="necc", name="D2")
         response = self.create(division_id=str(other.id))
         self.assertEqual(response.status_code, 201, response.content)
 

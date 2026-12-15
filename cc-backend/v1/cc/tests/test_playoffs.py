@@ -48,7 +48,7 @@ class PlayoffFixtures(Fixtures):
         super().make_base()
         self.charlie = Team.objects.create(name="Charlie")
         self.delta = Team.objects.create(name="Delta")
-        self.division = Division.objects.create(league="necc", name="D1")
+        self.division = Division.objects.create(league_id="necc", name="D1")
         self.division.competitions.add(self.competition)
 
     def match(self, team1, team2, days_ago=1, **kwargs):

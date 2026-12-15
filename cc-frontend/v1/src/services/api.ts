@@ -464,6 +464,65 @@ export const updateCompetition = async (
   return response.data;
 };
 
+// A league the site covers; its page is /leagues/<slug>
+export interface LeagueInfo {
+  slug: string;
+  title: string;
+  // These three may be ""
+  full_name: string;
+  abbreviation: string;
+  description: string;
+  // Logo; null if none (the site has built-in logos for its first leagues)
+  picture: string | null;
+  // A dark logo, shown on a light backdrop
+  logo_on_light: boolean;
+}
+
+export interface AdminLeague extends LeagueInfo {
+  id: string;
+  order: number;
+  division_count: number;
+}
+
+export type SaveLeagueRequest = Partial<Omit<LeagueInfo, "picture">> & {
+  // "" or null removes it
+  picture?: string | null;
+};
+
+export const fetchAdminLeagues = async (): Promise<AdminLeague[]> => {
+  const response = await api.get(`/leagues/`);
+  return response.data.leagues;
+};
+
+// Adds it at the end of the navbar's list; its slug can't change later
+export const createLeague = async (
+  data: SaveLeagueRequest & { slug: string; title: string },
+): Promise<AdminLeague> => {
+  const response = await api.post(`/leagues/`, data);
+  return response.data.league;
+};
+
+// Fields left out are unchanged; the slug can't be changed
+export const updateLeague = async (
+  slug: string,
+  data: Omit<SaveLeagueRequest, "slug">,
+): Promise<AdminLeague> => {
+  const response = await api.patch(`/leagues/${slug}/`, data);
+  return response.data.league;
+};
+
+// Also deletes its divisions, with their groups and brackets; competitions,
+// events and matches stay
+export const deleteLeague = async (slug: string): Promise<void> => {
+  await api.delete(`/leagues/${slug}/`);
+};
+
+// Every league, in the order the navbar shows them
+export const orderLeagues = async (slugs: string[]): Promise<AdminLeague[]> => {
+  const response = await api.put(`/leagues/order/`, { slugs });
+  return response.data.leagues;
+};
+
 // League divisions: each takes its teams and matches from its competitions
 // and events
 export interface Division {
@@ -1412,6 +1471,11 @@ export const fetchPublicCompetitions = async (
     `/public/competitions${queryString ? `?${queryString}` : ""}`,
   );
   return response.data;
+};
+
+export const fetchPublicLeagues = async (): Promise<LeagueInfo[]> => {
+  const response = await api.get(`/public/leagues`);
+  return response.data.results;
 };
 
 export const fetchPublicLeague = async (params: {

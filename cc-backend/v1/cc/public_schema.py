@@ -569,6 +569,31 @@ team_recent_form_schema = public_schema(
 # --- Leagues ---------------------------------------------------------------
 
 
+class LeagueInfo(serializers.Serializer):
+    slug = serializers.CharField(help_text="Its page is /leagues/<slug>")
+    title = serializers.CharField(help_text='Short name, e.g. "NECC"')
+    full_name = serializers.CharField(help_text="May be empty")
+    abbreviation = serializers.CharField(help_text="May be empty")
+    description = serializers.CharField(help_text="May be empty")
+    picture = serializers.URLField(allow_null=True, help_text="Logo")
+    logo_on_light = serializers.BooleanField(
+        help_text="Show the logo on a light backdrop (it's dark)"
+    )
+
+
+class LeagueInfoList(serializers.Serializer):
+    results = LeagueInfo(many=True)
+
+
+leagues_schema = public_schema(
+    "list_leagues",
+    "List leagues",
+    LeagueInfoList,
+    errors=(),
+    description="Every league the site covers, in the order the site shows them.",
+)
+
+
 class StandingsTeam(TeamWithPicture):
     school_name = serializers.CharField(allow_null=True)
 

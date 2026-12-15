@@ -23,6 +23,7 @@ from .models import (
     Competition,
     Division,
     Group,
+    League,
     PlayoffBracket,
 )
 from . import public_schema
@@ -1707,6 +1708,29 @@ def public_team_ranking_history(request):
             }
         )
     return Response({"team_id": team_id, "ranking_history": results})
+
+
+@public_schema.leagues_schema
+@api_view(["GET"])
+@throttle_classes([PublicRateThrottle])
+def public_leagues(request):
+    """Public API endpoint listing the leagues, in the order the site shows them."""
+    return Response(
+        {
+            "results": [
+                {
+                    "slug": league.slug,
+                    "title": league.title,
+                    "full_name": league.full_name,
+                    "abbreviation": league.abbreviation,
+                    "description": league.description,
+                    "picture": league.picture,
+                    "logo_on_light": league.logo_on_light,
+                }
+                for league in League.objects.all()
+            ]
+        }
+    )
 
 
 @public_schema.league_schema

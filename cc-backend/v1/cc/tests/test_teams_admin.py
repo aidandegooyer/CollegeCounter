@@ -164,8 +164,8 @@ class MergeTeamsTests(Fixtures, TestCase):
 
     def test_merge_moves_groups(self):
         charlie = Team.objects.create(name="Charlie")
-        division = Division.objects.create(league="necc", name="D1")
-        other = Division.objects.create(league="necc", name="D2")
+        division = Division.objects.create(league_id="necc", name="D1")
+        other = Division.objects.create(league_id="necc", name="D2")
         moves = Group.objects.create(name="A", division=division, season=self.season)
         moves.teams.set([self.bravo, charlie])
         # Alpha already has a group in this division season, so isn't added

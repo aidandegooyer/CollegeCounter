@@ -482,18 +482,66 @@ class CustomEvent(models.Model):
         verbose_name_plural = "Custom Events"
 
 
+class League(models.Model):
+    """
+    One of the leagues the site covers (e.g. NECC), with a page at
+    /leagues/<slug> and a link in the navbar's Leagues menu. Its divisions
+    hold the competitions, groups and brackets the page shows.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    slug = models.SlugField(
+        max_length=50,
+        unique=True,
+        help_text="Its address, /leagues/<slug>; fixed once created",
+    )
+    title = models.CharField(max_length=50, help_text='Short name, e.g. "NECC"')
+    full_name = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Shown under the title on its page, if different",
+    )
+    abbreviation = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Shown in the navbar and admin when there's no logo",
+    )
+    description = models.TextField(
+        blank=True, help_text="Shown under the heading on its page"
+    )
+    picture = models.URLField(blank=True, null=True, help_text="Logo URL")
+    logo_on_light = models.BooleanField(
+        default=False,
+        help_text="Show the logo on a light backdrop (for dark logos)",
+    )
+    order = models.PositiveIntegerField(default=0, help_text="0 is shown first")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "title"]
+
+    def __str__(self):
+        return self.title
+
+
 class Division(models.Model):
     """
     A division of one of the site's leagues (e.g. NECC's D1), shown on the
-    league's page (/leagues/<league>). The leagues themselves are defined by
-    the frontend. A division takes its teams and matches from its
+    league's page (/leagues/<league>). A division takes its teams and matches from its
     competitions and events; competitions are per season, so a division gets
     a new one each season (or several, e.g. a regular season and its
     playoffs).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    league = models.SlugField(max_length=50, help_text='The league, e.g. "necc"')
+    # Keyed by the league's slug, so division.league_id is the slug
+    league = models.ForeignKey(
+        League,
+        to_field="slug",
+        db_column="league",
+        on_delete=models.CASCADE,
+        related_name="divisions",
+    )
     name = models.CharField(max_length=100)
     order = models.PositiveIntegerField(default=0, help_text="0 is shown first")
     competitions = models.ManyToManyField(
@@ -515,7 +563,7 @@ class Division(models.Model):
         unique_together = ("league", "name")
 
     def __str__(self):
-        return f"{self.league}: {self.name}"
+        return f"{self.league_id}: {self.name}"
 
 
 class Group(models.Model):

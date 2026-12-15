@@ -94,3 +94,8 @@ from .divisions import (  # noqa: F401
     division_detail,
     order_divisions,
 )
+from .leagues import (  # noqa: F401
+    leagues,
+    league_detail,
+    order_leagues,
+)
