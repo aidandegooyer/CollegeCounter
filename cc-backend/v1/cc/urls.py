@@ -70,6 +70,73 @@ urlpatterns = [
         views.delete_competition,
         name="delete_competition",
     ),
+    path(
+        "competitions/<uuid:competition_id>/update/",
+        admin_views.update_competition,
+        name="update_competition",
+    ),
+    # Groups of a division's season (league pages)
+    path("groups/", views.list_groups, name="list_groups"),
+    path(
+        "groups/candidate-teams/",
+        views.list_group_candidate_teams,
+        name="list_group_candidate_teams",
+    ),
+    path("groups/create/", views.create_group, name="create_group"),
+    path("groups/<uuid:group_id>/", views.update_group, name="update_group"),
+    path("groups/<uuid:group_id>/delete/", views.delete_group, name="delete_group"),
+    # Playoff brackets of a division's season (league pages)
+    path("playoffs/", views.list_playoff_brackets, name="list_playoff_brackets"),
+    path(
+        "playoffs/create/",
+        views.create_playoff_bracket,
+        name="create_playoff_bracket",
+    ),
+    path(
+        "playoffs/<uuid:bracket_id>/",
+        views.update_playoff_bracket,
+        name="update_playoff_bracket",
+    ),
+    path(
+        "playoffs/candidate-matches/",
+        views.list_playoff_candidate_matches,
+        name="list_playoff_candidate_matches",
+    ),
+    path(
+        "playoffs/<uuid:bracket_id>/slot/",
+        views.set_playoff_slot,
+        name="set_playoff_slot",
+    ),
+    path(
+        "playoffs/<uuid:bracket_id>/delete/",
+        views.delete_playoff_bracket,
+        name="delete_playoff_bracket",
+    ),
+    # Leagues (order/ before <slug:league>/, which would match it)
+    path("leagues/", views.leagues, name="leagues"),
+    path("leagues/order/", views.order_leagues, name="order_leagues"),
+    path("leagues/<slug:league>/", views.league_detail, name="league_detail"),
+    path(
+        "leagues/<slug:league>/picture/",
+        image_views.upload_league_picture,
+        name="upload_league_picture",
+    ),
+    # League divisions and the competitions in each
+    path(
+        "leagues/<slug:league>/divisions/",
+        views.league_divisions,
+        name="league_divisions",
+    ),
+    path(
+        "leagues/<slug:league>/divisions/order/",
+        views.order_divisions,
+        name="order_divisions",
+    ),
+    path(
+        "divisions/<uuid:division_id>/",
+        views.division_detail,
+        name="division_detail",
+    ),
     # Team and player update endpoints (admin functionality)
     path("teams/<uuid:team_id>/", admin_views.update_team, name="update_team"),
     path(

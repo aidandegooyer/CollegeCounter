@@ -1,4 +1,4 @@
-"""Admin picture uploads for teams, players and events, stored by cc.images."""
+"""Admin picture uploads for teams, players, events and leagues, stored by cc.images."""
 
 import logging
 
@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from .images import MAX_BYTES, ImageError, StorageError, is_configured, store_picture
 from .middleware import firebase_auth_required
-from .models import CustomEvent, Player, Team
+from .models import CustomEvent, League, Player, Team
 
 logger = logging.getLogger(__name__)
 
@@ -79,3 +79,12 @@ def upload_event_picture(request, custom_event_id):
             {"error": "Custom event not found"}, status=status.HTTP_404_NOT_FOUND
         )
     return _upload(request, "events", event)
+
+
+@api_view(["POST"])
+@firebase_auth_required(min_role="admin")
+def upload_league_picture(request, league):
+    found = League.objects.filter(slug=league).first()
+    if not found:
+        return Response({"error": "League not found"}, status=status.HTTP_404_NOT_FOUND)
+    return _upload(request, "leagues", found)

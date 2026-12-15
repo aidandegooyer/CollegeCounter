@@ -1,10 +1,22 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { RefreshCw, Search, Swords, Trash2 } from "lucide-react";
+import { Link2, RefreshCw, Search, Swords, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
-import { deleteCompetition, type Competition } from "@/services/api";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  deleteCompetition,
+  updateCompetition,
+  type Competition,
+} from "@/services/api";
 import {
   Empty,
   Loading,
@@ -196,6 +208,7 @@ function CompetitionRow({ competition: c }: { competition: Competition }) {
         </div>
       </div>
       <div className="flex gap-1.5">
+        <PlatformLinkButton competition={c} />
         <Button variant="outline" size="sm" asChild>
           <Link to={`/admin/matches?competition=${c.id}`}>
             <Swords /> Matches
@@ -223,5 +236,71 @@ function CompetitionRow({ competition: c }: { competition: Competition }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+// Its page on its home platform, linked from league pages as "View on
+// Original Platform"
+function PlatformLinkButton({ competition: c }: { competition: Competition }) {
+  const refresh = useRefresh();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await updateCompetition(c.id, { url: url.trim() });
+      await refresh("competitions");
+      setOpen(false);
+      toast.success(url.trim() ? "Link saved" : "Link removed");
+    } catch (err) {
+      toast.error("Couldn't save the link", apiError(err, "Try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        title={c.url ?? "Add its page on its platform"}
+        onClick={() => {
+          setUrl(c.url ?? "");
+          setOpen(true);
+        }}
+      >
+        <Link2 /> Link
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <form onSubmit={save} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Platform page for {c.name}</DialogTitle>
+              <DialogDescription>
+                Linked from league pages as "View on Original Platform". Leave
+                blank to hide the button.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              type="url"
+              autoFocus
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://..."
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={saving}>
+                {saving && <Spinner />} Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

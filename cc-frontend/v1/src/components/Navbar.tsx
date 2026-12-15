@@ -6,10 +6,12 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import logo from "../assets/0.1x/C Logo@0.1x.png";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { LeagueLogo } from "@/components/LeagueLogo";
+import { usePublicLeagues } from "@/services/hooks";
 
 function Navbar() {
   const location = useLocation();
@@ -60,7 +62,8 @@ function Navbar() {
         </NavLink>
         <ul className="flex items-center space-x-6">
           {PRIMARY_LINKS.map((link) => (
-            <li key={link.to} className="hidden sm:block">
+            <Fragment key={link.to}>
+            <li className="hidden sm:block">
               <NavLink
                 to={link.to}
                 className={`transition-colors hover:text-blue-200 ${
@@ -72,6 +75,12 @@ function Navbar() {
                 {link.label}
               </NavLink>
             </li>
+            {link.to === LEAGUES_AFTER && (
+              <li className="hidden sm:block">
+                <LeaguesMenu />
+              </li>
+            )}
+            </Fragment>
           ))}
           <li>
             <MoreMenu />
@@ -96,11 +105,79 @@ const PRIMARY_LINKS = [
   { to: "/matches", label: "Matches" },
 ];
 
+// The Leagues dropdown sits after this link, between Rankings and Matches
+const LEAGUES_AFTER = "/rankings";
+
 const MORE_LINKS = [
   { to: "/events", label: "Events" },
   { to: "/head-to-head", label: "Head to Head" },
   { to: "/about", label: "About Us" },
 ];
+
+const isActivePath = (pathname: string, to: string) =>
+  pathname === to || pathname.startsWith(`${to}/`);
+
+// Every league's page
+function LeaguesMenu() {
+  const location = useLocation();
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger
+        className={`flex cursor-pointer items-center gap-1 transition-colors hover:text-blue-200 ${
+          isActivePath(location.pathname, "/leagues")
+            ? "text-foreground"
+            : "text-muted-foreground"
+        }`}
+      >
+        Leagues
+        <ChevronDown
+          className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        <LeagueLinks onNavigate={() => setIsOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function LeagueLinks({ onNavigate }: { onNavigate: () => void }) {
+  const location = useLocation();
+  const { data: leagues, isError } = usePublicLeagues();
+  const linkClass = (active: boolean) =>
+    `hover:bg-muted flex items-center gap-2 rounded-sm px-2 py-2 transition-colors sm:py-1.5 sm:text-sm ${
+      active ? "text-foreground" : "text-muted-foreground"
+    }`;
+
+  if (!leagues) {
+    return (
+      <p className="text-muted-foreground px-2 py-1.5 text-sm">
+        {isError ? "Couldn't load the leagues" : "Loading…"}
+      </p>
+    );
+  }
+
+  return (
+    <ul>
+      {leagues.map((league) => (
+        <li key={league.slug}>
+          <NavLink
+            to={`/leagues/${league.slug}`}
+            onClick={onNavigate}
+            className={linkClass(
+              isActivePath(location.pathname, `/leagues/${league.slug}`),
+            )}
+          >
+            <LeagueLogo league={league} className="size-6 rounded-sm" />
+            <span className="truncate">{league.title}</span>
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // Less-used pages, grouped to keep the navbar from crowding. On mobile the
 // primary links collapse into this menu too.
@@ -108,8 +185,7 @@ function MoreMenu() {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
-  const isActive = (to: string) =>
-    location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const isActive = (to: string) => isActivePath(location.pathname, to);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -133,10 +209,11 @@ function MoreMenu() {
           />
         </span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-48 p-1 sm:w-40">
+      <PopoverContent align="end" className="w-64 p-1 sm:w-40">
         <ul>
           {PRIMARY_LINKS.map((link) => (
-            <li key={link.to} className="sm:hidden">
+            <Fragment key={link.to}>
+            <li className="sm:hidden">
               <NavLink
                 to={link.to}
                 onClick={() => setIsOpen(false)}
@@ -149,6 +226,18 @@ function MoreMenu() {
                 {link.label}
               </NavLink>
             </li>
+            {/* On phones the leagues dropdown lives in this menu */}
+            {link.to === LEAGUES_AFTER && (
+              <li className="sm:hidden">
+                <div className="bg-border my-1 h-px" />
+                <div className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold uppercase">
+                  Leagues
+                </div>
+                <LeagueLinks onNavigate={() => setIsOpen(false)} />
+                <div className="bg-border my-1 h-px" />
+              </li>
+            )}
+            </Fragment>
           ))}
           {MORE_LINKS.map((link) => (
             <li key={link.to}>

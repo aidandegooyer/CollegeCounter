@@ -276,6 +276,8 @@ def list_competitions(request):
                     "matches_count": matches_count,
                     "teams_count": teams_count,
                     "seasons": seasons,
+                    # League page on its home platform, if known
+                    "url": competition.url,
                     # Where to re-import from to update it; null if never recorded
                     "source": {
                         "platform": competition.source_platform,

@@ -58,6 +58,7 @@ interface Setup {
   mode: "new" | "existing";
   competitionId: string; // existing
   competitionName: string; // new
+  competitionUrl: string; // new; its page on the platform, for league pages
   platform: ImportPlatform | "";
   importType: ImportType;
   sourceId: string;
@@ -70,6 +71,7 @@ const EMPTY_SETUP: Setup = {
   mode: "new",
   competitionId: "",
   competitionName: "",
+  competitionUrl: "",
   platform: "",
   importType: "league",
   sourceId: "",
@@ -304,6 +306,10 @@ export default function ImportPage() {
         import_type: setup.importType,
         source_id: setup.sourceId.trim(),
         source_id_type: idType,
+        competition_url:
+          setup.mode === "new"
+            ? setup.competitionUrl.trim() || undefined
+            : undefined,
       });
       // The import skips matches it already has, so when updating a
       // competition, refresh those separately
@@ -975,6 +981,23 @@ function SourceStep({ setup, set }: { setup: Setup; set: SetFn }) {
             value={setup.competitionName}
             onChange={(e) => set("competitionName", e.target.value)}
             placeholder="e.g. NECC Fall 2026"
+          />
+        </Field>
+      )}
+      {!updating && (
+        <Field
+          label="Platform page (optional)"
+          hint={`Linked from league pages as "View on Original Platform".${
+            setup.platform === "faceit"
+              ? " Leave blank to use the Faceit championship page."
+              : ""
+          }`}
+        >
+          <Input
+            type="url"
+            value={setup.competitionUrl}
+            onChange={(e) => set("competitionUrl", e.target.value)}
+            placeholder="https://..."
           />
         </Field>
       )}
