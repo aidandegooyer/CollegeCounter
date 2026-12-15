@@ -1,5 +1,6 @@
 import { NavLink } from "react-router";
 import Logo from "@/components/Logo";
+import { LiveIndicator } from "@/components/LiveIndicator";
 import type {
   PlayoffBracket as Bracket,
   PlayoffSlot,
@@ -18,9 +19,55 @@ interface PlayoffBracketProps {
   selected?: SlotKey | null;
 }
 
-// Single-elimination bracket, one column per round. Every slot takes an
-// equal share of its column's height, so a slot sits level with the middle
-// of the two slots feeding it; the connector lines rely on that.
+// Which next-round slot each slot of a round feeds: consecutive runs of
+// slots share one, as evenly as the counts allow (8 -> 4 pairs them; 5 -> 2
+// makes runs of 3 and 2). Null when the next round has more slots, so
+// nothing joins them.
+function feeds(size: number, next: number): number[] | null {
+  if (next > size) return null;
+  return Array.from(
+    { length: size },
+    (_, i) => Math.floor((i * next) / size) + 1,
+  );
+}
+
+interface Layout {
+  // Per round: the slots grouped by the next-round slot they feed, each
+  // slot with its weight (how much height it gets)
+  groups: { position: number; weight: number }[][];
+  // Whether lines join this round's slots to the next round's
+  joined: boolean;
+}
+
+// Each first-round slot gets a weight of 1, and a later slot the total of
+// the slots feeding it, so every slot sits level with the middle of its
+// feeders; the connector lines rely on that. When a round has more slots
+// than the one before, its weights restart at 1 and no lines join them.
+function layout(sizes: number[]): Layout[] {
+  let weights = Array.from({ length: sizes[0] ?? 0 }, () => 1);
+  return sizes.map((size, r) => {
+    const next = sizes[r + 1];
+    const map = next === undefined ? null : feeds(size, next);
+    const groups: { position: number; weight: number }[][] = [];
+    weights.forEach((weight, i) => {
+      const slot = { position: i + 1, weight };
+      const target = map?.[i];
+      const last = groups[groups.length - 1];
+      if (map && last && map[last[0].position - 1] === target) last.push(slot);
+      else groups.push([slot]);
+    });
+    if (next !== undefined) {
+      weights = map
+        ? Array.from({ length: next }, (_, k) =>
+            groups[k] ? groups[k].reduce((sum, g) => sum + g.weight, 0) : 1,
+          )
+        : Array.from({ length: next }, () => 1);
+    }
+    return { groups, joined: !!map };
+  });
+}
+
+// One column per round, with each round's match slots as the admin set them.
 export function PlayoffBracket({
   bracket,
   onSlotClick,
@@ -29,11 +76,20 @@ export function PlayoffBracket({
   const filled = new Map(
     bracket.slots.map((slot) => [`${slot.round}-${slot.position}`, slot]),
   );
-  const rounds = Array.from({ length: bracket.rounds }, (_, i) => i + 1);
+  const columns = layout(bracket.round_sizes);
 
-  const cell = (round: number, position: number) => (
-    <div key={position} className="relative flex flex-1 items-center py-2">
-      {round > 1 && (
+  const cell = (
+    round: number,
+    position: number,
+    weight: number,
+    fedFromLeft: boolean,
+  ) => (
+    <div
+      key={position}
+      className="relative flex items-center py-2"
+      style={{ flexGrow: weight, flexBasis: 0 }}
+    >
+      {fedFromLeft && (
         <div className="bg-border absolute top-1/2 -left-4 h-0.5 w-4" />
       )}
       <SlotCard
@@ -47,25 +103,44 @@ export function PlayoffBracket({
   return (
     <div className="overflow-x-auto pb-2">
       <div className="flex min-w-max gap-8">
-        {rounds.map((round) => {
-          const count = 2 ** (bracket.rounds - round);
-          const positions = Array.from({ length: count }, (_, i) => i + 1);
+        {columns.map(({ groups, joined }, index) => {
+          const round = index + 1;
+          const fedFromLeft = index > 0 && columns[index - 1].joined;
           return (
             <div key={round} className="flex w-56 flex-col">
               <h4 className="text-muted-foreground mb-1 text-center text-xs font-semibold tracking-wide uppercase">
-                {bracket.round_names[round - 1]}
+                {bracket.round_names[index]}
               </h4>
               <div className="flex flex-1 flex-col">
-                {round === bracket.rounds
-                  ? positions.map((position) => cell(round, position))
-                  : // Pairs feeding the same next-round slot, joined by a "]"
-                    Array.from({ length: count / 2 }, (_, pair) => (
-                      <div key={pair} className="relative flex flex-1 flex-col">
-                        {cell(round, pair * 2 + 1)}
-                        {cell(round, pair * 2 + 2)}
-                        <div className="border-border absolute top-1/4 -right-4 bottom-1/4 w-4 rounded-r-md border-y-2 border-r-2" />
-                      </div>
-                    ))}
+                {groups.map((group, g) => {
+                  const total = group.reduce((sum, s) => sum + s.weight, 0);
+                  const first = group[0].weight / 2 / total;
+                  const last = group[group.length - 1].weight / 2 / total;
+                  return (
+                    <div
+                      key={g}
+                      className="relative flex flex-col"
+                      style={{ flexGrow: total, flexBasis: 0 }}
+                    >
+                      {group.map((slot) =>
+                        cell(round, slot.position, slot.weight, fedFromLeft),
+                      )}
+                      {joined &&
+                        (group.length > 1 ? (
+                          // A "]" joining the group's slots to the next round
+                          <div
+                            className="border-border absolute -right-4 w-4 rounded-r-md border-y-2 border-r-2"
+                            style={{
+                              top: `${first * 100}%`,
+                              bottom: `${last * 100}%`,
+                            }}
+                          />
+                        ) : (
+                          <div className="bg-border absolute top-1/2 -right-4 h-0.5 w-4" />
+                        ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
@@ -85,8 +160,8 @@ function SlotCard({
   onClick?: () => void;
 }) {
   const match = slot?.match;
-  const played =
-    match && (match.status === "completed" || match.status === "in_progress");
+  const live = match?.status === "in_progress";
+  const played = match && (match.status === "completed" || live);
 
   const rows = match ? (
     <>
@@ -100,6 +175,12 @@ function SlotCard({
         score={played ? match.score_team2 : undefined}
         result={result(match.winner_id, match.team2.id)}
       />
+      {live && (
+        // Sits on the card's top edge, like a badge
+        <span className="bg-card absolute -top-2 right-2 flex items-center gap-1 rounded border-t-0! px-1 text-[0.65rem] font-semibold text-red-500">
+          <LiveIndicator className="size-3" /> LIVE
+        </span>
+      )}
     </>
   ) : slot?.bye_team ? (
     <>
@@ -113,8 +194,12 @@ function SlotCard({
     </>
   );
 
-  const className = `bg-card block w-full divide-y rounded-lg border-2 text-left text-sm transition-colors ${
-    selected ? "border-primary" : "hover:border-muted-foreground/50"
+  const className = `bg-card relative block w-full divide-y rounded-lg border-2 text-left text-sm transition-colors ${
+    selected
+      ? "border-primary"
+      : live
+        ? "border-red-500/60 hover:border-red-500"
+        : "hover:border-muted-foreground/50"
   }`;
 
   if (onClick) {

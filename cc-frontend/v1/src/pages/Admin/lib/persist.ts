@@ -73,6 +73,9 @@ export function usePersistentState<T>(
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 // A form's unsaved edits to a record, kept across reloads. `saved` is the
 // form built from the record as the server has it; while nothing is edited the
 // form follows it, so a refetch shows up.
@@ -85,8 +88,15 @@ export function useDraft<T>(key: string, saved: T) {
     setDraft(read<T>(storageKey));
   }
 
-  const value = draft ?? saved;
-  const dirty = draft !== undefined && !same(draft, saved);
+  // A draft stored before the form gained a field lacks it; take that field
+  // from the record rather than leaving it undefined
+  const value =
+    draft === undefined
+      ? saved
+      : isRecord(draft) && isRecord(saved)
+        ? ({ ...saved, ...draft } as T)
+        : draft;
+  const dirty = draft !== undefined && !same(value, saved);
 
   const setValue: SetState<T> = (next) => {
     const resolved =

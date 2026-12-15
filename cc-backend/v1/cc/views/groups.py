@@ -1,16 +1,16 @@
-"""Admin management of league groups (the divisions on League Standings)."""
+"""Admin management of the groups in a league division's season."""
 
 import logging
 import uuid
 
 from django.db import transaction
-from django.db.models import Q
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from ..middleware import firebase_auth_required
-from ..models import Competition, Group, Match, Participant, Season, Team
+from ..divisions import division_team_ids
+from ..models import Division, Group, Season, Team
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def _serialize_group(group):
     return {
         "id": str(group.id),
         "name": group.name,
-        "competition_id": str(group.competition_id),
+        "division_id": str(group.division_id),
         "season_id": str(group.season_id),
         "tiebreaker": group.tiebreaker,
         "teams": [
@@ -42,28 +42,28 @@ def _serialize_group(group):
     }
 
 
-def _competition_and_season(params):
+def _division_and_season(params):
     """
-    Look up the competition and season named by competition_id/season_id in
-    `params`. Returns (competition, season, error_response).
+    Look up the division and season named by division_id/season_id in
+    `params`. Returns (division, season, error_response).
     """
-    competition_id = _parse_uuid(params.get("competition_id"))
+    division_id = _parse_uuid(params.get("division_id"))
     season_id = _parse_uuid(params.get("season_id"))
-    if not competition_id or not season_id:
-        return None, None, _error("Valid competition_id and season_id are required")
-    competition = Competition.objects.filter(id=competition_id).first()
-    if not competition:
-        return None, None, _error("Competition not found", status.HTTP_404_NOT_FOUND)
+    if not division_id or not season_id:
+        return None, None, _error("Valid division_id and season_id are required")
+    division = Division.objects.filter(id=division_id).first()
+    if not division:
+        return None, None, _error("Division not found", status.HTTP_404_NOT_FOUND)
     season = Season.objects.filter(id=season_id).first()
     if not season:
         return None, None, _error("Season not found", status.HTTP_404_NOT_FOUND)
-    return competition, season, None
+    return division, season, None
 
 
-def _validate_teams(team_ids, competition, season, exclude_group=None):
+def _validate_teams(team_ids, division, season, exclude_group=None):
     """
     Resolve team_ids to teams, checking none of them already belongs to another
-    group of this competition and season. Returns (teams, error_response).
+    group of this division and season. Returns (teams, error_response).
     """
     if not isinstance(team_ids, list):
         return None, _error("team_ids must be a list")
@@ -80,7 +80,7 @@ def _validate_teams(team_ids, competition, season, exclude_group=None):
 
     taken = Group.teams.through.objects.filter(
         team_id__in=parsed,
-        group__competition=competition,
+        group__division=division,
         group__season=season,
     ).select_related("team", "group")
     if exclude_group is not None:
@@ -93,7 +93,7 @@ def _validate_teams(team_ids, competition, season, exclude_group=None):
     return teams, None
 
 
-def _validate_name(name, competition, season, exclude_group=None):
+def _validate_name(name, division, season, exclude_group=None):
     """Returns (clean_name, error_response)."""
     if not isinstance(name, str) or not name.strip():
         return None, _error("name is required")
@@ -101,7 +101,7 @@ def _validate_name(name, competition, season, exclude_group=None):
     if len(name) > 100:
         return None, _error("name must be 100 characters or fewer")
     duplicates = Group.objects.filter(
-        competition=competition, season=season, name__iexact=name
+        division=division, season=season, name__iexact=name
     )
     if exclude_group is not None:
         duplicates = duplicates.exclude(id=exclude_group.id)
@@ -114,16 +114,16 @@ def _validate_name(name, competition, season, exclude_group=None):
 @firebase_auth_required(min_role="admin")
 def list_groups(request):
     """
-    List the groups of a competition's season.
+    List the groups of a division's season.
 
     Query Parameters:
-    - competition_id: Competition ID (required)
+    - division_id: Division ID (required)
     - season_id: Season ID (required)
     """
-    competition, season, error = _competition_and_season(request.query_params)
+    division, season, error = _division_and_season(request.query_params)
     if error:
         return error
-    groups = Group.objects.filter(competition=competition, season=season).prefetch_related(
+    groups = Group.objects.filter(division=division, season=season).prefetch_related(
         "teams"
     )
     return Response({"groups": [_serialize_group(group) for group in groups]})
@@ -133,35 +133,26 @@ def list_groups(request):
 @firebase_auth_required(min_role="admin")
 def list_group_candidate_teams(request):
     """
-    Teams that can be put in a group of a competition's season: those with a
-    participant entry or a match in that competition and season. Teams already
-    in a group carry its group_id and group_name; others have null.
+    Teams that can be put in a group of a division's season: those with a
+    participant entry in any of the division's competitions, or a match in
+    its competitions or events, that season. Teams already in a group carry its group_id and group_name;
+    others have null.
 
     Query Parameters:
-    - competition_id: Competition ID (required)
+    - division_id: Division ID (required)
     - season_id: Season ID (required)
     """
-    competition, season, error = _competition_and_season(request.query_params)
+    division, season, error = _division_and_season(request.query_params)
     if error:
         return error
 
-    team_ids = set(
-        Participant.objects.filter(
-            competition=competition, team__isnull=False
-        )
-        .filter(Q(season=season) | Q(season__isnull=True))
-        .values_list("team_id", flat=True)
-    )
-    for team1_id, team2_id in Match.objects.filter(
-        competition=competition, season=season
-    ).values_list("team1_id", "team2_id"):
-        team_ids.update((team1_id, team2_id))
+    team_ids = division_team_ids(division, season)
 
     # Grouped teams always show, even if their matches have since moved away
     grouped = {
         row.team_id: row.group
         for row in Group.teams.through.objects.filter(
-            group__competition=competition, group__season=season
+            group__division=division, group__season=season
         ).select_related("group")
     }
     team_ids.update(grouped)
@@ -193,17 +184,17 @@ def create_group(request):
     Expected request format:
     {
         "name": "Group A",
-        "competition_id": "uuid",
+        "division_id": "uuid",
         "season_id": "uuid",
         "team_ids": ["uuid", ...],              // Optional
         "tiebreaker": "overall_record" | "necc" // Optional, default overall_record
     }
     """
     data = request.data
-    competition, season, error = _competition_and_season(data)
+    division, season, error = _division_and_season(data)
     if error:
         return error
-    name, error = _validate_name(data.get("name"), competition, season)
+    name, error = _validate_name(data.get("name"), division, season)
     if error:
         return error
     tiebreaker = data.get("tiebreaker") or "overall_record"
@@ -211,11 +202,11 @@ def create_group(request):
         return _error(f"tiebreaker must be one of: {', '.join(sorted(TIEBREAKERS))}")
 
     with transaction.atomic():
-        teams, error = _validate_teams(data.get("team_ids", []), competition, season)
+        teams, error = _validate_teams(data.get("team_ids", []), division, season)
         if error:
             return error
         group = Group.objects.create(
-            name=name, competition=competition, season=season, tiebreaker=tiebreaker
+            name=name, division=division, season=season, tiebreaker=tiebreaker
         )
         group.teams.set(teams)
 
@@ -232,7 +223,7 @@ def update_group(request, group_id):
     Update a group's name, teams or tiebreaker. Fields left out are unchanged;
     team_ids replaces the whole team list.
     """
-    group = Group.objects.filter(id=group_id).select_related("competition", "season").first()
+    group = Group.objects.filter(id=group_id).select_related("division", "season").first()
     if not group:
         return _error(f"Group with ID {group_id} not found", status.HTTP_404_NOT_FOUND)
     data = request.data
@@ -240,7 +231,7 @@ def update_group(request, group_id):
     with transaction.atomic():
         if "name" in data:
             name, error = _validate_name(
-                data.get("name"), group.competition, group.season, exclude_group=group
+                data.get("name"), group.division, group.season, exclude_group=group
             )
             if error:
                 return error
@@ -254,7 +245,7 @@ def update_group(request, group_id):
         teams = None
         if "team_ids" in data:
             teams, error = _validate_teams(
-                data.get("team_ids"), group.competition, group.season, exclude_group=group
+                data.get("team_ids"), group.division, group.season, exclude_group=group
             )
             if error:
                 return error
@@ -270,7 +261,7 @@ def update_group(request, group_id):
 @firebase_auth_required(min_role="admin")
 def delete_group(request, group_id):
     """Delete a group. Its teams become free to join another group."""
-    group = Group.objects.filter(id=group_id).first()
+    group = Group.objects.filter(id=group_id).select_related("division", "season").first()
     if not group:
         return _error(f"Group with ID {group_id} not found", status.HTTP_404_NOT_FOUND)
     name = str(group)

@@ -1,34 +1,43 @@
 """Single-elimination playoff brackets (models.PlayoffBracket) and their shape."""
 
-MIN_TEAMS = 2
-MAX_TEAMS = 64
+MAX_ROUNDS = 10
+MAX_SLOTS = 64  # In one round
 
 
-def bracket_rounds(team_count):
-    """Rounds needed for team_count teams: the smallest n with 2**n >= team_count."""
-    return max(1, (team_count - 1).bit_length())
+def clean_round_sizes(value):
+    """Returns (round_sizes, error message)."""
+    if (
+        not isinstance(value, list)
+        or not 1 <= len(value) <= MAX_ROUNDS
+        or any(
+            isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_SLOTS
+            for n in value
+        )
+    ):
+        return None, (
+            f"round_sizes must list 1 to {MAX_ROUNDS} rounds, each with 1 to "
+            f"{MAX_SLOTS} matches"
+        )
+    return value, None
 
 
-def slots_in_round(rounds, round_number):
-    """Matches in a round; the first round has half the bracket's size."""
-    return 2 ** (rounds - round_number)
+def slot_fits(round_sizes, round_number, position):
+    return (
+        isinstance(round_number, int)
+        and isinstance(position, int)
+        and not isinstance(round_number, bool)
+        and not isinstance(position, bool)
+        and 1 <= round_number <= len(round_sizes)
+        and 1 <= position <= round_sizes[round_number - 1]
+    )
 
 
-def byes_needed(team_count):
-    """First-round spots without an opponent when team_count isn't a power of 2."""
-    return 2 ** bracket_rounds(team_count) - team_count
-
-
-def round_name(rounds, round_number):
-    """Final, Semifinals, Quarterfinals, then "Round of N"."""
-    remaining = rounds - round_number
-    if remaining == 0:
-        return "Final"
-    if remaining == 1:
-        return "Semifinals"
-    if remaining == 2:
-        return "Quarterfinals"
-    return f"Round of {2 ** (remaining + 1)}"
+def round_name(round_sizes, round_number):
+    """Counting back from the last round: Final, Semifinals, Quarterfinals, then "Round N"."""
+    from_end = len(round_sizes) - round_number
+    return {0: "Final", 1: "Semifinals", 2: "Quarterfinals"}.get(
+        from_end, f"Round {round_number}"
+    )
 
 
 def _team(team):
@@ -52,20 +61,21 @@ def serialize_match(match):
 def serialize_bracket(bracket):
     """
     The bracket's shape and its filled slots:
-    {id, team_count, rounds, byes_needed, round_names, slots: [...]}, where
-    each slot is {round, position, match, bye_team} with one of the last two
-    set. Slots not listed are TBD.
+    {id, name, rounds, round_sizes, round_names, slots: [...]}, where each
+    slot is {round, position, match, bye_team} with one of the last two set.
+    Slots not listed are TBD.
     """
-    rounds = bracket_rounds(bracket.team_count)
+    sizes = bracket.round_sizes
+    rounds = len(sizes)
     slots = bracket.slots.select_related(
         "match__team1", "match__team2", "match__competition", "bye_team"
     )
     return {
         "id": str(bracket.id),
-        "team_count": bracket.team_count,
+        "name": bracket.name,
         "rounds": rounds,
-        "byes_needed": byes_needed(bracket.team_count),
-        "round_names": [round_name(rounds, r) for r in range(1, rounds + 1)],
+        "round_sizes": sizes,
+        "round_names": [round_name(sizes, r) for r in range(1, rounds + 1)],
         "slots": [
             {
                 "round": slot.round,
@@ -74,7 +84,9 @@ def serialize_bracket(bracket):
                 "bye_team": _team(slot.bye_team) if slot.bye_team else None,
             }
             for slot in slots
-            # A slot whose match or team was deleted is empty again
-            if slot.match or slot.bye_team
+            # A slot whose match or team was deleted is empty again, and one
+            # from an older bracket shape that no longer fits is left out
+            if (slot.match or slot.bye_team)
+            and slot_fits(sizes, slot.round, slot.position)
         ],
     }

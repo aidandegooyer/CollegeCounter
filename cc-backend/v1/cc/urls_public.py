@@ -65,14 +65,6 @@ urlpatterns = [
         public_views.public_team_ranking_history,
         name="public_team_ranking_history",
     ),
-    path(
-        "league-standings",
-        public_views.public_league_standings,
-        name="public_league_standings",
-    ),
-    path(
-        "standings-page",
-        public_views.public_standings_page,
-        name="public_standings_page",
-    ),
+    # League endpoints
+    path("league", public_views.public_league, name="public_league"),
 ]

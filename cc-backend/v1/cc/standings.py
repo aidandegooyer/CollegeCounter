@@ -1,10 +1,10 @@
-"""League standings for the groups shown on the League Standings page."""
+"""Standings for a league division's groups, shown on the league page."""
 
 from collections import defaultdict
 
 from django.db.models import Q
 
-from .models import Match
+from .divisions import division_competition_matches
 
 # A score this high is a single map's rounds (e.g. 13-8), not maps won (2-1)
 ROUND_SCORE_MIN = 13
@@ -85,7 +85,8 @@ def compute_group_standings(group):
     [{seed, team: {id, name, picture, school_name}, wins, losses, played}].
 
     Records count every completed match with a winner that the team played in
-    the group's competition and season, whoever the opponent was.
+    the group's division's competitions that season, whoever the opponent
+    was. Matches in the division's events don't count.
     """
     teams = list(group.teams.all())
     team_ids = {team.id for team in teams}
@@ -93,10 +94,8 @@ def compute_group_standings(group):
     # Per team: wins, losses, maps_won, maps_lost, rounds_won, rounds_lost
     stats = defaultdict(lambda: defaultdict(int))
     if team_ids:
-        matches = Match.objects.filter(
+        matches = division_competition_matches(group.division, group.season).filter(
             Q(team1_id__in=team_ids) | Q(team2_id__in=team_ids),
-            competition_id=group.competition_id,
-            season_id=group.season_id,
             status="completed",
             winner__isnull=False,
         ).values_list("team1_id", "team2_id", "winner_id", "score_team1", "score_team2")

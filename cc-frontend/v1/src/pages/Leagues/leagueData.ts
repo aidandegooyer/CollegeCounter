@@ -4,9 +4,11 @@ import longhornLogo from "@/assets/league_temp/longhorn_logo.png";
 import cclLogo from "@/assets/league_temp/ccl_logo.png";
 
 export interface League {
-  // URL segment for the league's standings page, /leagues/<slug>/standings
+  // URL segment for the league's page, /leagues/<slug>
   slug: string;
   title: string;
+  // Shown under the title on the league's page
+  fullName: string;
   // Short name shown in the logo placeholder until a logo is added
   abbreviation: string;
   description: string;
@@ -16,13 +18,14 @@ export interface League {
   website?: string;
 }
 
-// The competitions on each league's standings page are chosen in Admin >
-// Edit/Create > Standings.
+// Each league's divisions, and their competitions and events, are set up in
+// Admin > Leagues.
 // TODO: add descriptions and websites once provided
 export const LEAGUES: League[] = [
   {
     slug: "pcl",
-    title: "PlayVS College League (PCL)",
+    title: "PCL",
+    fullName: "PlayVS College League",
     abbreviation: "PCL",
     logo: pclLogo,
     description:
@@ -30,7 +33,8 @@ export const LEAGUES: League[] = [
   },
   {
     slug: "necc",
-    title: "National Esports Collegiate Conference (NECC)",
+    title: "NECC",
+    fullName: "National Esports Collegiate Conference",
     abbreviation: "NECC",
     logo: neccLogo,
     logoOnLight: true,
@@ -40,6 +44,7 @@ export const LEAGUES: League[] = [
   {
     slug: "longhorn",
     title: "Longhorn League",
+    fullName: "Longhorn League",
     abbreviation: "LHL",
     logo: longhornLogo,
     description:
@@ -48,6 +53,7 @@ export const LEAGUES: League[] = [
   {
     slug: "ccl",
     title: "Canadian Collegiate League (CCL)",
+    fullName: "Canadian Collegiate League",
     abbreviation: "CCL",
     logo: cclLogo,
     description:

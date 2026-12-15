@@ -15,7 +15,7 @@ import Navbar from "@/components/Navbar";
 import Home from "@/pages/Home/Home";
 import Rankings from "@/pages/Rankings/Rankings";
 import { Leagues } from "@/pages/Leagues/Leagues";
-import { LeagueCompetitionStandings } from "@/pages/Leagues/LeagueCompetitionStandings";
+import { League } from "@/pages/Leagues/League";
 import Footer from "@/components/Footer";
 import Matches from "@/pages/Matches/Matches";
 import News from "@/pages/News/News";
@@ -96,9 +96,11 @@ function App() {
             <Route path="/news/:slug" element={<Article />} />
             <Route path="/rankings" element={<Rankings />} />
             <Route path="/leagues" element={<Leagues />} />
+            <Route path="/leagues/:league" element={<League />} />
+            {/* Old address of the league pages */}
             <Route
               path="/leagues/:league/standings"
-              element={<LeagueCompetitionStandings />}
+              element={<Navigate to=".." relative="path" replace />}
             />
             <Route path="/about" element={<AboutUs />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />

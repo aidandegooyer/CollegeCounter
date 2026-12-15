@@ -187,27 +187,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/Throttled'
           description: Too many requests from this IP; see Retry-After
-  /v1/public/league-standings:
+  /v1/public/league:
     get:
-      operationId: get_league_standings
-      description: Records count every completed match a team played in the competition
-        that season. Groups are set up by admins; a league without any has an empty
-        `groups` list.
-      summary: Get a league's group standings for a season
+      operationId: get_league
+      description: A league's divisions each take their teams and matches from one
+        or more competitions, and any events linked to them. Group records count every
+        completed match a team played in the division's competitions that season;
+        event matches don't count toward them. Groups and brackets are set up by admins;
+        a division without any has empty `groups` and `playoffs` lists. An unknown
+        league has no seasons.
+      summary: Get a league's divisions, groups and playoffs for a season
       parameters:
       - in: query
-        name: competition_name
+        name: league
         schema:
           type: string
-        description: Exact competition name, ignoring case (see /competitions)
+        description: e.g. "necc"
         required: true
       - in: query
         name: season_id
         schema:
           type: string
           format: uuid
-        description: The season
-        required: true
+        description: Season to show; default the current one, else the most recent
       tags:
       - public
       responses:
@@ -215,7 +217,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LeagueStandings'
+                $ref: '#/components/schemas/League'
           description: ''
         '400':
           content:
@@ -252,6 +254,7 @@ paths:
         - date_to: Filter by date (matches before this date, format: YYYY-MM-DD)
         - season_id: Filter by season ID
         - competition_id: Filter by competition ID
+        - division_id: Filter by league division (matches in its competitions or events)
         - event_id: Filter by event ID (matches that are part of a specific event)
         - page: Page number (default: 1)
         - page_size: Items per page (default: 20, max: 100)
@@ -282,6 +285,12 @@ paths:
         schema:
           type: string
         description: On or before (a bare date includes that day)
+      - in: query
+        name: division_id
+        schema:
+          type: string
+          format: uuid
+        description: Matches in this league division's competitions or events
       - in: query
         name: event_id
         schema:
@@ -747,52 +756,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Throttled'
           description: Too many requests from this IP; see Retry-After
-  /v1/public/standings-page:
-    get:
-      operationId: get_standings_page
-      description: Chosen by admins for each of the site's league pages. An unknown
-        league has an empty list.
-      summary: List the competitions on a league's standings page
-      parameters:
-      - in: query
-        name: league
-        schema:
-          type: string
-        description: The page's league, e.g. "pcl"
-        required: true
-      - in: query
-        name: season_id
-        schema:
-          type: string
-          format: uuid
-        description: Only competitions with groups or playoffs this season
-      tags:
-      - public
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StandingsPage'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: See `error`
-        '404':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-          description: See `error`
-        '429':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Throttled'
-          description: Too many requests from this IP; see Retry-After
   /v1/public/team-current-ranking:
     get:
       operationId: get_team_current_ranking
@@ -1219,40 +1182,149 @@ components:
       required:
       - id
       - name
-    LeagueStandings:
+    League:
       type: object
       properties:
-        competition_name:
+        league:
+          type: string
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeasonRef'
+          description: Most recent first
+        season:
+          oneOf:
+          - $ref: '#/components/schemas/SeasonRef'
+          - type: 'null'
+          description: The season shown
+        divisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueDivision'
+          description: Those that ran in the season, in the order admins set
+      required:
+      - divisions
+      - league
+      - season
+      - seasons
+    LeagueDivision:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
           type: string
         url:
           type:
           - string
           - 'null'
           format: uri
-          description: The league's page on its home platform
+          description: 'Its page on its home platform: from its competition that season,
+            else any of its competitions with one'
         playoff_spots:
           type:
           - integer
           - 'null'
           description: How many teams at the top of each group make playoffs
-        playoffs:
-          oneOf:
-          - $ref: '#/components/schemas/PlayoffBracket'
-          - type: 'null'
-          description: Single-elimination playoff bracket, if set up
-        season:
-          $ref: '#/components/schemas/SeasonRef'
         groups:
           type: array
           items:
             $ref: '#/components/schemas/StandingsGroup'
+        playoffs:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayoffBracket'
+          description: Single-elimination playoff brackets, oldest first
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueEvent'
+          description: Events the division covers that ran in the season (by the event's
+            season or its matches'), oldest first
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeagueTeam'
+          description: The division's teams that season, by ranking (unranked last,
+            by Elo)
       required:
-      - competition_name
+      - events
       - groups
+      - id
+      - name
       - playoff_spots
       - playoffs
-      - season
+      - teams
       - url
+    LeagueEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        picture:
+          type:
+          - string
+          - 'null'
+          format: uri
+        start_date:
+          type: string
+          format: date-time
+        end_date:
+          type: string
+          format: date-time
+        winner:
+          oneOf:
+          - $ref: '#/components/schemas/TeamWithPicture'
+          - type: 'null'
+      required:
+      - end_date
+      - id
+      - name
+      - picture
+      - start_date
+      - winner
+    LeagueTeam:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        picture:
+          type:
+          - string
+          - 'null'
+          format: uri
+        school_name:
+          type:
+          - string
+          - 'null'
+        elo:
+          type: integer
+        rank:
+          type:
+          - integer
+          - 'null'
+          description: In the season's latest ranking, if the team is in it
+        wins:
+          type: integer
+          description: Completed division matches that season
+        losses:
+          type: integer
+      required:
+      - elo
+      - id
+      - losses
+      - name
+      - picture
+      - rank
+      - school_name
+      - wins
     MatchElo:
       type: object
       properties:
@@ -1509,12 +1581,16 @@ components:
         id:
           type: string
           format: uuid
-        team_count:
-          type: integer
+        name:
+          type: string
+          description: e.g. "Upper Bracket"
         rounds:
           type: integer
-        byes_needed:
-          type: integer
+        round_sizes:
+          type: array
+          items:
+            type: integer
+          description: Match slots in each round, first to last, as admins set them
         round_names:
           type: array
           items:
@@ -1524,15 +1600,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlayoffSlot'
-          description: Filled slots only; round r has 2^(rounds - r) slots and the
-            missing ones are still to be decided
+          description: Filled slots only; round r has round_sizes[r - 1] slots and
+            the missing ones are still to be decided
       required:
-      - byes_needed
       - id
+      - name
       - round_names
+      - round_sizes
       - rounds
       - slots
-      - team_count
     PlayoffMatch:
       type: object
       properties:
@@ -1588,7 +1664,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/TeamWithPicture'
           - type: 'null'
-          description: Advances without a match (first round only)
+          description: Advances without a match
       required:
       - bye_team
       - match
@@ -2083,19 +2159,6 @@ components:
       - name
       - standings
       - tiebreaker
-    StandingsPage:
-      type: object
-      properties:
-        league:
-          type: string
-        competition_names:
-          type: array
-          items:
-            type: string
-          description: In display order; get each one's standings from /league-standings
-      required:
-      - competition_names
-      - league
     StandingsTeam:
       type: object
       properties:

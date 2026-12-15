@@ -334,6 +334,10 @@ matches_schema = public_schema(
         str_param("date_to", "On or before (a bare date includes that day)"),
         uuid_param("season_id", "Matches in this season"),
         uuid_param("competition_id", "Matches in this competition"),
+        uuid_param(
+            "division_id",
+            "Matches in this league division's competitions or events",
+        ),
         str_param(
             "competition_name",
             "Exact competition name, ignoring case (see /competitions)",
@@ -562,7 +566,7 @@ team_recent_form_schema = public_schema(
 )
 
 
-# --- League standings ------------------------------------------------------
+# --- Leagues ---------------------------------------------------------------
 
 
 class StandingsTeam(TeamWithPicture):
@@ -599,94 +603,107 @@ class PlayoffSlot(serializers.Serializer):
     position = serializers.IntegerField(help_text="1 is the top of the round")
     match = PlayoffMatch(allow_null=True)
     bye_team = TeamWithPicture(
-        allow_null=True, help_text="Advances without a match (first round only)"
+        allow_null=True, help_text="Advances without a match"
     )
 
 
 class PlayoffBracket(serializers.Serializer):
     id = serializers.UUIDField()
-    team_count = serializers.IntegerField()
+    name = serializers.CharField(help_text='e.g. "Upper Bracket"')
     rounds = serializers.IntegerField()
-    byes_needed = serializers.IntegerField()
+    round_sizes = serializers.ListField(
+        child=serializers.IntegerField(),
+        help_text="Match slots in each round, first to last, as admins set them",
+    )
     round_names = serializers.ListField(
         child=serializers.CharField(), help_text="First round to final"
     )
     slots = PlayoffSlot(
         many=True,
         help_text=(
-            "Filled slots only; round r has 2^(rounds - r) slots and the "
+            "Filled slots only; round r has round_sizes[r - 1] slots and the "
             "missing ones are still to be decided"
         ),
     )
 
 
-class LeagueStandings(serializers.Serializer):
-    competition_name = serializers.CharField()
+class LeagueTeam(Ref):
+    picture = serializers.URLField(allow_null=True)
+    school_name = serializers.CharField(allow_null=True)
+    elo = serializers.IntegerField()
+    rank = serializers.IntegerField(
+        allow_null=True,
+        help_text="In the season's latest ranking, if the team is in it",
+    )
+    wins = serializers.IntegerField(help_text="Completed division matches that season")
+    losses = serializers.IntegerField()
+
+
+class LeagueEvent(Ref):
+    picture = serializers.URLField(allow_null=True)
+    start_date = serializers.DateTimeField()
+    end_date = serializers.DateTimeField()
+    winner = TeamWithPicture(allow_null=True)
+
+
+class LeagueDivision(Ref):
     url = serializers.URLField(
-        allow_null=True, help_text="The league's page on its home platform"
+        allow_null=True,
+        help_text=(
+            "Its page on its home platform: from its competition that season, "
+            "else any of its competitions with one"
+        ),
     )
     playoff_spots = serializers.IntegerField(
         allow_null=True,
         help_text="How many teams at the top of each group make playoffs",
     )
-    playoffs = PlayoffBracket(
-        allow_null=True, help_text="Single-elimination playoff bracket, if set up"
-    )
-    season = SeasonRef()
     groups = StandingsGroup(many=True)
-
-
-league_standings_schema = public_schema(
-    "get_league_standings",
-    "Get a league's group standings for a season",
-    LeagueStandings,
-    [
-        uuid_param("season_id", "The season", required=True),
-        OpenApiParameter(
-            "competition_name",
-            OpenApiTypes.STR,
-            required=True,
-            description="Exact competition name, ignoring case (see /competitions)",
+    playoffs = PlayoffBracket(
+        many=True, help_text="Single-elimination playoff brackets, oldest first"
+    )
+    events = LeagueEvent(
+        many=True,
+        help_text=(
+            "Events the division covers that ran in the season (by the event's "
+            "season or its matches'), oldest first"
         ),
-    ],
-    errors=(400, 404),
-    description=(
-        "Records count every completed match a team played in the competition "
-        "that season. Groups are set up by admins; a league without any has "
-        "an empty `groups` list."
-    ),
-)
-
-
-# --- Standings pages -------------------------------------------------------
-
-
-class StandingsPage(serializers.Serializer):
-    league = serializers.CharField()
-    competition_names = serializers.ListField(
-        child=serializers.CharField(),
-        help_text="In display order; get each one's standings from /league-standings",
+    )
+    teams = LeagueTeam(
+        many=True,
+        help_text="The division's teams that season, by ranking (unranked last, by Elo)",
     )
 
 
-standings_page_schema = public_schema(
-    "get_standings_page",
-    "List the competitions on a league's standings page",
-    StandingsPage,
+class League(serializers.Serializer):
+    league = serializers.CharField()
+    seasons = SeasonRef(many=True, help_text="Most recent first")
+    season = SeasonRef(allow_null=True, help_text="The season shown")
+    divisions = LeagueDivision(
+        many=True, help_text="Those that ran in the season, in the order admins set"
+    )
+
+
+league_schema = public_schema(
+    "get_league",
+    "Get a league's divisions, groups and playoffs for a season",
+    League,
     [
         OpenApiParameter(
-            "league",
-            OpenApiTypes.STR,
-            required=True,
-            description='The page\'s league, e.g. "pcl"',
+            "league", OpenApiTypes.STR, required=True, description='e.g. "necc"'
         ),
         uuid_param(
-            "season_id", "Only competitions with groups or playoffs this season"
+            "season_id",
+            "Season to show; default the current one, else the most recent",
         ),
     ],
     errors=(400, 404),
     description=(
-        "Chosen by admins for each of the site's league pages. An unknown "
-        "league has an empty list."
+        "A league's divisions each take their teams and matches from one or "
+        "more competitions, and any events linked to them. Group records count "
+        "every completed match a team played in the division's competitions "
+        "that season; event matches don't count toward them. Groups and "
+        "brackets are set up by admins; a division without any has empty "
+        "`groups` and `playoffs` lists. An unknown league has no seasons."
     ),
 )

@@ -61,7 +61,7 @@ def import_matches(request):
 
     competition_url is saved on the competition when given. Otherwise, if the
     competition has no URL yet, one is built from the source where possible
-    (FACEIT championships), for League Standings' "View on Original Platform".
+    (FACEIT championships), for the league page's "View on Original Platform" link.
     """
     try:
         data = request.data

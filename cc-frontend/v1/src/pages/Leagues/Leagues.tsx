@@ -59,9 +59,7 @@ function LeagueCard({ league }: { league: League }) {
       <CardContent>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
-            <NavLink to={`/leagues/${league.slug}/standings`}>
-              View Standings
-            </NavLink>
+            <NavLink to={`/leagues/${league.slug}`}>View Standings</NavLink>
           </Button>
           {league.website ? (
             <Button asChild variant="outline">

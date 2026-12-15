@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 from cc.models import (
     Competition,
     CustomEvent,
+    Division,
     Event,
     EventMatch,
     Match,
@@ -289,6 +290,19 @@ class PublicMatchesTests(PublicFixtures, TestCase):
         self.assertEqual(self.ids("competition_name=spring"), [])
         self.assertEqual(self.ids(f"event_id={self.event.id}"), [str(self.m2.id)])
 
+    def test_division_filter(self):
+        playoffs = Competition.objects.create(name="Spring Playoffs")
+        self.m3.competition = playoffs
+        self.m3.save()
+        division = Division.objects.create(league="necc", name="D1")
+        division.competitions.set([self.competition, playoffs])
+        Division.objects.create(league="pcl", name="Other").competitions.add(
+            self.competition
+        )
+        self.assertEqual(
+            self.ids(f"division_id={division.id}"), [str(self.m3.id), str(self.m1.id)]
+        )
+
     def test_date_to_includes_the_whole_day(self):
         self.assertEqual(self.ids("date_to=2025-10-05"), [str(self.m2.id), str(self.m1.id)])
 
@@ -302,6 +316,7 @@ class PublicMatchesTests(PublicFixtures, TestCase):
             f"team_id_1=nope&team_id_2={self.alpha.id}",
             "season_id=nope",
             "competition_id=nope",
+            "division_id=nope",
             "event_id=nope",
         ]
         for query in cases:

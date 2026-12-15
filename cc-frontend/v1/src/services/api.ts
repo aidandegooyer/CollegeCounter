@@ -156,7 +156,7 @@ export interface ImportMatchesRequest {
   // Where the data came from, saved on the competition for later updates
   source_id?: string;
   source_id_type?: "season" | "stage";
-  // League page on its home platform, for League Standings
+  // Its page on its home platform, linked from league pages
   competition_url?: string;
 }
 
@@ -398,10 +398,8 @@ export interface Competition {
   matches_count: number;
   teams_count: number;
   seasons: { id: string; name: string }[];
-  // League page on its home platform; null if not set
+  // Its page on its home platform; null if not set
   url: string | null;
-  // Top teams per group highlighted as making playoffs; null if not set
-  playoff_spots: number | null;
   // Where it was last imported from; null if never recorded
   source: CompetitionImportSource | null;
 }
@@ -454,16 +452,11 @@ export const createCompetition = async (
   return response.data;
 };
 
-export interface CompetitionSettings {
-  url: string | null;
-  playoff_spots: number | null;
-}
-
-// League Standings settings; fields left out are unchanged
+// Its page on its home platform ("View on Original Platform"); "" clears it
 export const updateCompetition = async (
   competitionId: string,
-  data: Partial<CompetitionSettings>,
-): Promise<CompetitionSettings & { id: string; name: string }> => {
+  data: { url: string },
+): Promise<{ id: string; name: string; url: string | null }> => {
   const response = await api.patch(
     `/competitions/${competitionId}/update/`,
     data,
@@ -471,13 +464,76 @@ export const updateCompetition = async (
   return response.data;
 };
 
-// League groups (League Standings)
+// League divisions: each takes its teams and matches from its competitions
+// and events
+export interface Division {
+  id: string;
+  league: string;
+  name: string;
+  order: number;
+  // Top teams per group outlined as making playoffs; null for none
+  playoff_spots: number | null;
+  competitions: { id: string; name: string }[];
+  // Events whose matches it covers too; oldest first
+  events: { id: string; name: string; start_date: string }[];
+  seasons: { id: string; name: string }[]; // newest first
+}
+
+export interface SaveDivisionRequest {
+  name: string;
+  competition_ids: string[];
+  event_ids: string[];
+  playoff_spots: number | null;
+}
+
+export const fetchLeagueDivisions = async (
+  league: string,
+): Promise<Division[]> => {
+  const response = await api.get(`/leagues/${league}/divisions/`);
+  return response.data.divisions;
+};
+
+export const createDivision = async (
+  league: string,
+  data: Partial<SaveDivisionRequest> & { name: string },
+): Promise<Division> => {
+  const response = await api.post(`/leagues/${league}/divisions/`, data);
+  return response.data.division;
+};
+
+// Fields left out are unchanged; competition_ids and event_ids replace the
+// lists
+export const updateDivision = async (
+  divisionId: string,
+  data: Partial<SaveDivisionRequest>,
+): Promise<Division> => {
+  const response = await api.patch(`/divisions/${divisionId}/`, data);
+  return response.data.division;
+};
+
+// Also deletes its groups and brackets; competitions, events and matches stay
+export const deleteDivision = async (divisionId: string): Promise<void> => {
+  await api.delete(`/divisions/${divisionId}/`);
+};
+
+// Every division of the league, in the order to show them
+export const orderDivisions = async (
+  league: string,
+  divisionIds: string[],
+): Promise<Division[]> => {
+  const response = await api.put(`/leagues/${league}/divisions/order/`, {
+    division_ids: divisionIds,
+  });
+  return response.data.divisions;
+};
+
+// Groups of a division's season
 export type GroupTiebreaker = "overall_record" | "necc";
 
 export interface Group {
   id: string;
   name: string;
-  competition_id: string;
+  division_id: string;
   season_id: string;
   tiebreaker: GroupTiebreaker;
   teams: { id: string; name: string; picture: string | null }[];
@@ -493,8 +549,9 @@ export interface GroupCandidateTeam {
   group_name: string | null;
 }
 
+// A division's season: what groups and playoff brackets belong to
 export interface GroupScope {
-  competition_id: string;
+  division_id: string;
   season_id: string;
 }
 
@@ -537,26 +594,7 @@ export const deleteGroup = async (groupId: string): Promise<void> => {
   await api.delete(`/groups/${groupId}/delete/`);
 };
 
-// Competitions listed on each league's standings page
-export const fetchStandingsPage = async (
-  league: string,
-): Promise<StandingsPage> => {
-  const response = await api.get(`/standings-pages/${league}/`);
-  return response.data;
-};
-
-// Replaces the page's list; names must be existing competitions
-export const saveStandingsPage = async (
-  league: string,
-  competitionNames: string[],
-): Promise<StandingsPage> => {
-  const response = await api.put(`/standings-pages/${league}/`, {
-    competition_names: competitionNames,
-  });
-  return response.data;
-};
-
-// Playoff brackets (single elimination, League Standings)
+// Playoff brackets (single elimination) of a division's season
 export interface PlayoffTeam {
   id: string;
   name: string;
@@ -579,31 +617,42 @@ export interface PlayoffSlot {
   round: number; // 1 is the first round
   position: number; // 1 is the top of the round
   match: PlayoffMatch | null;
-  bye_team: PlayoffTeam | null; // advances without a match (round 1 only)
+  bye_team: PlayoffTeam | null; // advances without a match
 }
 
 export interface PlayoffBracket {
   id: string;
-  team_count: number;
+  name: string; // e.g. "Upper Bracket"; unique in its division season
   rounds: number;
-  byes_needed: number;
+  // Match slots in each round, first to last, as the admin set them
+  round_sizes: number[];
   round_names: string[]; // first round to final
-  // Filled slots only; round r has 2^(rounds - r) slots, the rest are TBD
+  // Filled slots only; round r has round_sizes[r - 1] slots, the rest are TBD
   slots: PlayoffSlot[];
 }
 
-export const getPlayoffBracket = async (
+// A division season's brackets, oldest first
+export const listPlayoffBrackets = async (
   scope: GroupScope,
-): Promise<PlayoffBracket | null> => {
+): Promise<PlayoffBracket[]> => {
   const response = await api.get(`/playoffs/`, { params: scope });
+  return response.data.brackets;
+};
+
+export const createPlayoffBracket = async (
+  data: GroupScope & { name: string; round_sizes: number[] },
+): Promise<PlayoffBracket> => {
+  const response = await api.post(`/playoffs/create/`, data);
   return response.data.bracket;
 };
 
-// Creates the bracket or resizes it; shrinking removes slots that don't fit
-export const savePlayoffBracket = async (
-  data: GroupScope & { team_count: number },
+// Rename or reshape. Rounds line up from the final (adding or removing
+// rounds changes the first ones); slots that no longer fit are removed
+export const updatePlayoffBracket = async (
+  bracketId: string,
+  data: { name?: string; round_sizes?: number[] },
 ): Promise<{ bracket: PlayoffBracket; slots_removed: number }> => {
-  const response = await api.post(`/playoffs/save/`, data);
+  const response = await api.patch(`/playoffs/${bracketId}/`, data);
   return response.data;
 };
 
@@ -625,10 +674,11 @@ export const setPlayoffSlot = async (
   return response.data.bracket;
 };
 
-// A season's matches, newest first; competition_id narrows to one competition
+// A season's matches, newest first; division_id narrows to the division's
+// competitions and events
 export const listPlayoffCandidateMatches = async (params: {
   season_id: string;
-  competition_id?: string;
+  division_id?: string;
 }): Promise<PlayoffMatch[]> => {
   const response = await api.get(`/playoffs/candidate-matches/`, { params });
   return response.data.matches;
@@ -1168,6 +1218,9 @@ export interface MatchQueryParams {
   date_from?: string;
   date_to?: string;
   season_id?: string;
+  competition_id?: string;
+  // Matches in a league division's competitions or events
+  division_id?: string;
   competition_name?: string;
   page?: number;
   page_size?: number;
@@ -1199,19 +1252,54 @@ export interface LeagueStanding {
   played: number;
 }
 
-export interface LeagueStandingsResponse {
-  competition_name: string;
+export interface LeagueGroup {
+  id: string;
+  name: string;
+  tiebreaker: GroupTiebreaker;
+  standings: LeagueStanding[]; // best record first
+}
+
+// A division's team that season
+export interface LeagueTeam {
+  id: string;
+  name: string;
+  picture: string | null;
+  school_name: string | null;
+  elo: number;
+  rank: number | null; // in the season's latest ranking, if in it
+  wins: number; // completed division matches that season
+  losses: number;
+}
+
+export interface LeagueDivision {
+  id: string;
+  name: string;
+  // Its page on its home platform, from its competition that season
   url: string | null;
   // Top teams per group that make playoffs; null if not set
   playoff_spots: number | null;
-  playoffs: PlayoffBracket | null;
-  season: { id: string; name: string };
-  groups: {
-    id: string;
-    name: string;
-    tiebreaker: GroupTiebreaker;
-    standings: LeagueStanding[]; // best record first
-  }[];
+  groups: LeagueGroup[];
+  playoffs: PlayoffBracket[]; // oldest first
+  teams: LeagueTeam[]; // by rank, then unranked by Elo
+  // Events it covers that ran in the season, oldest first
+  events: LeagueEvent[];
+}
+
+export interface LeagueEvent {
+  id: string;
+  name: string;
+  picture: string | null;
+  start_date: string;
+  end_date: string;
+  winner: PlayoffTeam | null;
+}
+
+// A league's page for one season (default: current, else most recent)
+export interface PublicLeague {
+  league: string;
+  seasons: { id: string; name: string }[]; // most recent first
+  season: { id: string; name: string } | null;
+  divisions: LeagueDivision[]; // those that ran that season, in order
 }
 
 export interface SeasonQueryParams {
@@ -1326,28 +1414,12 @@ export const fetchPublicCompetitions = async (
   return response.data;
 };
 
-export const fetchPublicLeagueStandings = async (params: {
-  season_id: string;
-  competition_name: string;
-}): Promise<LeagueStandingsResponse> => {
-  const queryString = convertToQueryString(params);
-  const response = await api.get(`/public/league-standings?${queryString}`);
-  return response.data;
-};
-
-export interface StandingsPage {
-  league: string;
-  // In display order
-  competition_names: string[];
-}
-
-// With season_id, only competitions with groups or playoffs that season
-export const fetchPublicStandingsPage = async (params: {
+export const fetchPublicLeague = async (params: {
   league: string;
   season_id?: string;
-}): Promise<StandingsPage> => {
+}): Promise<PublicLeague> => {
   const queryString = convertToQueryString(params);
-  const response = await api.get(`/public/standings-page?${queryString}`);
+  const response = await api.get(`/public/league?${queryString}`);
   return response.data;
 };
 

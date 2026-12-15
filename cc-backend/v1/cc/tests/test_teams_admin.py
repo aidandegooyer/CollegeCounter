@@ -8,6 +8,7 @@ from django.urls import reverse
 from cc.models import (
     Competition,
     CustomEvent,
+    Division,
     Event,
     Group,
     Match,
@@ -163,16 +164,17 @@ class MergeTeamsTests(Fixtures, TestCase):
 
     def test_merge_moves_groups(self):
         charlie = Team.objects.create(name="Charlie")
-        other = Competition.objects.create(name="Other")
-        moves = Group.objects.create(name="A", competition=self.competition, season=self.season)
+        division = Division.objects.create(league="necc", name="D1")
+        other = Division.objects.create(league="necc", name="D2")
+        moves = Group.objects.create(name="A", division=division, season=self.season)
         moves.teams.set([self.bravo, charlie])
-        # Alpha already has a group in this competition season, so isn't added
+        # Alpha already has a group in this division season, so isn't added
         Group.objects.create(
-            name="B", competition=other, season=self.season
+            name="B", division=other, season=self.season
         ).teams.set([self.alpha])
-        clash = Group.objects.create(name="C", competition=other, season=past_season())
+        clash = Group.objects.create(name="C", division=other, season=past_season())
         clash.teams.set([self.bravo])
-        same = Group.objects.create(name="D", competition=other, season=self.season)
+        same = Group.objects.create(name="D", division=other, season=self.season)
         same.teams.set([self.bravo])
 
         self.assertEqual(self.merge(self.alpha.id, self.bravo.id).status_code, 200)

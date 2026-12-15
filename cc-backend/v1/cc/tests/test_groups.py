@@ -1,4 +1,4 @@
-"""League groups: admin management, standings and the public endpoint."""
+"""League groups: admin management and standings."""
 
 from datetime import timedelta
 
@@ -7,7 +7,16 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from cc.models import Competition, Group, Match, Participant, Team
+from cc.models import (
+    Competition,
+    Division,
+    Event,
+    EventMatch,
+    Group,
+    Match,
+    Participant,
+    Team,
+)
 from cc.standings import compute_group_standings, match_maps_and_rounds
 
 from .helpers import Fixtures, admin_settings, dev_client, past_season, token_client
@@ -18,6 +27,8 @@ class GroupFixtures(Fixtures):
         super().make_base()
         self.charlie = Team.objects.create(name="Charlie")
         self.delta = Team.objects.create(name="Delta")
+        self.division = Division.objects.create(league="necc", name="D1")
+        self.division.competitions.add(self.competition)
         for team in (self.alpha, self.bravo, self.charlie, self.delta):
             Participant.objects.create(
                 team=team, competition=self.competition, season=self.season
@@ -38,7 +49,7 @@ class GroupFixtures(Fixtures):
     def group(self, name, teams, **kwargs):
         group = Group.objects.create(
             name=name,
-            competition=kwargs.pop("competition", self.competition),
+            division=kwargs.pop("division", self.division),
             season=kwargs.pop("season", self.season),
             **kwargs,
         )
@@ -53,7 +64,7 @@ class GroupAdminTests(GroupFixtures, TestCase):
         self.client = dev_client()
 
     def scope(self):
-        return {"competition_id": str(self.competition.id), "season_id": str(self.season.id)}
+        return {"division_id": str(self.division.id), "season_id": str(self.season.id)}
 
     def create(self, **data):
         payload = {"name": "Group A", **self.scope(), "team_ids": []}
@@ -83,6 +94,8 @@ class GroupAdminTests(GroupFixtures, TestCase):
         self.assertEqual(self.create(team_ids=["nope"]).status_code, 400)
         self.assertEqual(self.create(team_ids="nope").status_code, 400)
         self.assertEqual(self.create(season_id="nope").status_code, 400)
+        missing = "00000000-0000-0000-0000-000000000000"
+        self.assertEqual(self.create(division_id=missing).status_code, 404)
         self.assertEqual(Group.objects.count(), 0)
 
     def test_duplicate_name_is_rejected(self):
@@ -94,6 +107,12 @@ class GroupAdminTests(GroupFixtures, TestCase):
     def test_same_name_in_another_season_is_allowed(self):
         self.create()
         response = self.create(season_id=str(past_season().id))
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_same_name_in_another_division_is_allowed(self):
+        self.create()
+        other = Division.objects.create(league="necc", name="D2")
+        response = self.create(division_id=str(other.id))
         self.assertEqual(response.status_code, 201, response.content)
 
     def test_team_can_only_be_in_one_group(self):
@@ -146,12 +165,18 @@ class GroupAdminTests(GroupFixtures, TestCase):
         echo = Team.objects.create(name="Echo")
         self.match(echo, self.bravo, echo)  # in the league by its matches alone
         Team.objects.create(name="Elsewhere")
+        # The division's other competitions count too
+        playoffs = Competition.objects.create(name="NECC Playoffs")
+        self.division.competitions.add(playoffs)
+        foxtrot = Team.objects.create(name="Foxtrot")
+        self.match(foxtrot, self.alpha, foxtrot, competition=playoffs)
 
         teams = self.client.get(
             reverse("list_group_candidate_teams"), self.scope()
         ).json()["teams"]
         self.assertEqual(
-            [t["name"] for t in teams], ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+            [t["name"] for t in teams],
+            ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"],
         )
         self.assertEqual(teams[0]["group_id"], str(group.id))
         self.assertEqual(teams[0]["group_name"], "Group A")
@@ -178,13 +203,17 @@ class StandingsTests(GroupFixtures, TestCase):
             for row in compute_group_standings(group)
         ]
 
-    def test_counts_completed_league_matches_this_season(self):
+    def test_counts_completed_division_matches_this_season(self):
         group = self.group("Group A", [self.alpha, self.bravo, self.charlie])
         self.match(self.alpha, self.bravo, self.alpha)
-        self.match(self.alpha, self.charlie, self.alpha)
+        # Any of the division's competitions count
+        playoffs = Competition.objects.create(name="Playoffs")
+        self.division.competitions.add(playoffs)
+        self.match(self.alpha, self.charlie, self.alpha, competition=playoffs)
         # Opponents outside the group still count
         self.match(self.bravo, self.delta, self.bravo)
-        # Not counted: unfinished, no winner, another competition or season
+        # Not counted: unfinished, no winner, a competition outside the
+        # division, another season
         self.match(self.charlie, self.bravo, None, status="scheduled")
         self.match(self.charlie, self.bravo, None)
         self.match(
@@ -196,6 +225,24 @@ class StandingsTests(GroupFixtures, TestCase):
         self.assertEqual(
             self.records(group),
             [(1, "Alpha", 2, 0), (2, "Bravo", 1, 1), (3, "Charlie", 0, 1)],
+        )
+
+    def test_event_matches_dont_count(self):
+        group = self.group("Group A", [self.alpha, self.bravo])
+        self.match(self.alpha, self.bravo, self.alpha)
+        lan = Event.objects.create(
+            name="LAN", start_date=timezone.now(), end_date=timezone.now()
+        )
+        self.division.events.add(lan)
+        # An event-only match, and a competition match that's also in the event
+        EventMatch.objects.create(
+            event=lan, match=self.match(self.bravo, self.alpha, self.bravo, competition=None)
+        )
+        EventMatch.objects.create(
+            event=lan, match=self.match(self.alpha, self.bravo, self.alpha)
+        )
+        self.assertEqual(
+            self.records(group), [(1, "Alpha", 2, 0), (2, "Bravo", 0, 2)]
         )
 
     def test_identical_records_share_a_seed(self):
@@ -256,62 +303,3 @@ class StandingsTests(GroupFixtures, TestCase):
 
     def test_empty_group(self):
         self.assertEqual(self.records(self.group("Empty", [])), [])
-
-
-class PublicLeagueStandingsTests(GroupFixtures, TestCase):
-    def setUp(self):
-        self.make_base()
-        self.client = APIClient()
-
-    def get(self, **params):
-        return self.client.get(reverse("public_league_standings"), params)
-
-    def test_standings(self):
-        self.competition.url = "https://example.com/league"
-        self.competition.playoff_spots = 2
-        self.competition.save()
-        self.group("Group B", [self.charlie, self.delta])
-        self.group("Group A", [self.alpha, self.bravo], tiebreaker="necc")
-        self.match(self.alpha, self.bravo, self.alpha)
-
-        response = self.get(season_id=str(self.season.id), competition_name="LEAGUE")
-        self.assertEqual(response.status_code, 200, response.content)
-        body = response.json()
-        self.assertEqual(body["url"], "https://example.com/league")
-        self.assertEqual(body["playoff_spots"], 2)
-        self.assertEqual(body["season"]["name"], "Current Season")
-        self.assertEqual([g["name"] for g in body["groups"]], ["Group A", "Group B"])
-        self.assertEqual(body["groups"][0]["tiebreaker"], "necc")
-        top = body["groups"][0]["standings"][0]
-        self.assertEqual((top["seed"], top["team"]["name"], top["wins"]), (1, "Alpha", 1))
-
-    def test_groups_of_same_named_competitions_count(self):
-        # Re-imports can duplicate a competition under the same name
-        duplicate = Competition.objects.create(
-            name="league", url="https://example.com/x", playoff_spots=4
-        )
-        self.group("Group A", [self.alpha])
-        self.group("Group B", [self.bravo], competition=duplicate)
-        self.group("Old", [self.charlie], season=past_season())
-
-        body = self.get(season_id=str(self.season.id), competition_name="League").json()
-        self.assertEqual([g["name"] for g in body["groups"]], ["Group A", "Group B"])
-        self.assertEqual(body["url"], "https://example.com/x")
-        self.assertEqual(body["playoff_spots"], 4)
-
-    def test_no_groups(self):
-        body = self.get(season_id=str(self.season.id), competition_name="League").json()
-        self.assertEqual(
-            (body["groups"], body["url"], body["playoff_spots"]), ([], None, None)
-        )
-
-    def test_errors(self):
-        self.assertEqual(self.get(competition_name="League").status_code, 400)
-        self.assertEqual(self.get(season_id=str(self.season.id)).status_code, 400)
-        self.assertEqual(
-            self.get(season_id="nope", competition_name="League").status_code, 400
-        )
-        missing = "00000000-0000-0000-0000-000000000000"
-        self.assertEqual(
-            self.get(season_id=missing, competition_name="League").status_code, 404
-        )

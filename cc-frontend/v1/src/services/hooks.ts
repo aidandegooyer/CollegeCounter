@@ -9,8 +9,7 @@ import {
   fetchPublicPlayers,
   fetchPublicMatches,
   fetchPublicCompetitions,
-  fetchPublicLeagueStandings,
-  fetchPublicStandingsPage,
+  fetchPublicLeague,
   fetchPublicSeasons,
   fetchPublicRankings,
   fetchPublicRankingItems,
@@ -191,35 +190,21 @@ export function usePublicCompetitions(
   });
 }
 
-export function useLeagueStandings(
-  seasonId: string | undefined,
-  competitionName: string | undefined,
-  options: QueryOptions<typeof fetchPublicLeagueStandings> = {},
-) {
-  return useQuery({
-    queryKey: ["public", "league-standings", seasonId, competitionName],
-    queryFn: () =>
-      fetchPublicLeagueStandings({
-        season_id: seasonId!,
-        competition_name: competitionName!,
-      }),
-    staleTime: DEFAULT_STALE_TIME,
-    ...options,
-    enabled: !!seasonId && !!competitionName && options.enabled !== false,
-  });
-}
-
-export function usePublicStandingsPage(
+// A league's page; without a season, the backend picks one
+export function usePublicLeague(
   league: string,
   seasonId: string | undefined,
-  options: QueryOptions<typeof fetchPublicStandingsPage> = {},
+  options: QueryOptions<typeof fetchPublicLeague> = {},
 ) {
   return useQuery({
-    queryKey: ["public", "standings-page", league, seasonId],
-    queryFn: () => fetchPublicStandingsPage({ league, season_id: seasonId! }),
+    queryKey: ["public", "league", league, seasonId ?? null],
+    queryFn: () => fetchPublicLeague({ league, season_id: seasonId }),
     staleTime: DEFAULT_STALE_TIME,
+    // Keep the last season up while another loads, but not another league's
+    placeholderData: (previous) =>
+      previous?.league === league ? previous : undefined,
     ...options,
-    enabled: !!seasonId && options.enabled !== false,
+    enabled: !!league && options.enabled !== false,
   });
 }
 

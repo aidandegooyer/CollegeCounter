@@ -410,13 +410,13 @@ def merge_teams(request):
             )
 
         # Its playoff byes and league groups follow it too. A team is in at
-        # most one group per competition season, so where the primary team
+        # most one group per division season, so where the primary team
         # already has one there, the secondary's group just loses it.
         PlayoffSlot.objects.filter(bye_team=secondary_team).update(bye_team=primary_team)
         for group in Group.objects.filter(teams=secondary_team):
             group.teams.remove(secondary_team)
             already_grouped = Group.objects.filter(
-                competition_id=group.competition_id,
+                division_id=group.division_id,
                 season_id=group.season_id,
                 teams=primary_team,
             ).exists()

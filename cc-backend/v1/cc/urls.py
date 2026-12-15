@@ -75,7 +75,7 @@ urlpatterns = [
         admin_views.update_competition,
         name="update_competition",
     ),
-    # League groups (League Standings)
+    # Groups of a division's season (league pages)
     path("groups/", views.list_groups, name="list_groups"),
     path(
         "groups/candidate-teams/",
@@ -85,9 +85,18 @@ urlpatterns = [
     path("groups/create/", views.create_group, name="create_group"),
     path("groups/<uuid:group_id>/", views.update_group, name="update_group"),
     path("groups/<uuid:group_id>/delete/", views.delete_group, name="delete_group"),
-    # Playoff brackets (League Standings)
-    path("playoffs/", views.get_playoff_bracket, name="get_playoff_bracket"),
-    path("playoffs/save/", views.save_playoff_bracket, name="save_playoff_bracket"),
+    # Playoff brackets of a division's season (league pages)
+    path("playoffs/", views.list_playoff_brackets, name="list_playoff_brackets"),
+    path(
+        "playoffs/create/",
+        views.create_playoff_bracket,
+        name="create_playoff_bracket",
+    ),
+    path(
+        "playoffs/<uuid:bracket_id>/",
+        views.update_playoff_bracket,
+        name="update_playoff_bracket",
+    ),
     path(
         "playoffs/candidate-matches/",
         views.list_playoff_candidate_matches,
@@ -103,11 +112,21 @@ urlpatterns = [
         views.delete_playoff_bracket,
         name="delete_playoff_bracket",
     ),
-    # Competitions listed on each league's standings page
+    # League divisions and the competitions in each
     path(
-        "standings-pages/<slug:league>/",
-        views.standings_page,
-        name="standings_page",
+        "leagues/<slug:league>/divisions/",
+        views.league_divisions,
+        name="league_divisions",
+    ),
+    path(
+        "leagues/<slug:league>/divisions/order/",
+        views.order_divisions,
+        name="order_divisions",
+    ),
+    path(
+        "divisions/<uuid:division_id>/",
+        views.division_detail,
+        name="division_detail",
     ),
     # Team and player update endpoints (admin functionality)
     path("teams/<uuid:team_id>/", admin_views.update_team, name="update_team"),

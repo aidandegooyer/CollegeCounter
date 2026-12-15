@@ -64,35 +64,10 @@ class UpdateCompetitionUrlTests(Fixtures, TestCase):
         missing = "00000000-0000-0000-0000-000000000000"
         self.assertEqual(self.patch({"url": ""}, missing).status_code, 404)
 
-    def test_playoff_spots(self):
-        response = self.patch({"playoff_spots": 3})
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json()["playoff_spots"], 3)
-        self.competition.refresh_from_db()
-        self.assertEqual(self.competition.playoff_spots, 3)
-
-        # Fields left out are unchanged
-        self.patch({"url": "https://example.com/league"})
-        self.competition.refresh_from_db()
-        self.assertEqual(self.competition.playoff_spots, 3)
-
-        self.assertEqual(self.patch({"playoff_spots": None}).status_code, 200)
-        self.competition.refresh_from_db()
-        self.assertIsNone(self.competition.playoff_spots)
-        self.assertEqual(self.competition.url, "https://example.com/league")
-
-    def test_invalid_playoff_spots(self):
-        for value in (0, -1, 101, 2.5, "3", True):
-            response = self.patch({"playoff_spots": value, "url": "https://x.com"})
-            self.assertEqual(response.status_code, 400, value)
-        self.competition.refresh_from_db()
-        self.assertIsNone(self.competition.url)
-
     def test_listed_with_competitions(self):
-        self.patch({"url": "https://example.com/league", "playoff_spots": 4})
+        self.patch({"url": "https://example.com/league"})
         competitions = self.client.get(reverse("list_competitions")).json()["competitions"]
         self.assertEqual(competitions[0]["url"], "https://example.com/league")
-        self.assertEqual(competitions[0]["playoff_spots"], 4)
 
     def test_requires_auth(self):
         response = APIClient().patch(

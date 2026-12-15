@@ -4,9 +4,11 @@ from rest_framework import status
 from django.conf import settings
 from django.db.models import Q
 from django.core.paginator import Paginator
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from datetime import datetime
 import uuid
+from collections import defaultdict
 
 from .models import (
     Team,
@@ -19,13 +21,19 @@ from .models import (
     Ranking,
     RankingItem,
     Competition,
+    Division,
     Group,
     PlayoffBracket,
-    StandingsPageCompetition,
 )
 from . import public_schema
 from .playoffs import serialize_bracket
 from .standings import compute_group_standings
+from .divisions import (
+    division_match_filter,
+    division_matches,
+    division_seasons,
+    division_team_ids,
+)
 from .throttles import PublicRateThrottle
 from .views.elo import match_elo_data
 
@@ -573,6 +581,7 @@ def public_matches(request):
     - date_to: Filter by date (matches before this date, format: YYYY-MM-DD)
     - season_id: Filter by season ID
     - competition_id: Filter by competition ID
+    - division_id: Filter by league division (matches in its competitions or events)
     - event_id: Filter by event ID (matches that are part of a specific event)
     - page: Page number (default: 1)
     - page_size: Items per page (default: 20, max: 100)
@@ -598,6 +607,7 @@ def public_matches(request):
     date_to = request.query_params.get("date_to", "")
     season_id = request.query_params.get("season_id", "")
     competition_id = request.query_params.get("competition_id", "")
+    division_id = request.query_params.get("division_id", "")
     competition_name = request.query_params.get("competition_name", "")
     event_id = request.query_params.get("event_id", "")
 
@@ -709,6 +719,18 @@ def public_matches(request):
         except ValueError:
             return Response(
                 {"error": "Invalid competition_id format"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    if division_id:
+        try:
+            uuid.UUID(division_id)  # Validate UUID
+            # Matches in its competitions or events
+            division = Division.objects.filter(id=division_id).first()
+            query &= division_match_filter(division) if division else Q(pk__in=[])
+        except ValueError:
+            return Response(
+                {"error": "Invalid division_id format"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1687,132 +1709,184 @@ def public_team_ranking_history(request):
     return Response({"team_id": team_id, "ranking_history": results})
 
 
-@public_schema.league_standings_schema
+@public_schema.league_schema
 @api_view(["GET"])
 @throttle_classes([PublicRateThrottle])
-def public_league_standings(request):
+def public_league(request):
     """
-    Public API endpoint for a league's group standings in a season.
+    Public API endpoint for a league's page: the seasons its divisions ran
+    in, and each division's groups, playoff brackets and teams (by ranking)
+    in one season.
 
     Query Parameters:
-    - season_id: Season ID (required)
-    - competition_name: Competition name (required, case-insensitive). Groups
-      of every competition with this name count, since competitions can be
-      duplicated by name when re-imported.
-
-    Returns the league's home platform URL, how many teams per group make
-    playoffs, its playoff bracket (null if none), and each group's standings,
-    best record first. Teams with identical records share a seed (1, 1, 3).
-    """
-    season_id = request.query_params.get("season_id", "")
-    competition_name = request.query_params.get("competition_name", "").strip()
-    if not season_id or not competition_name:
-        return Response(
-            {"error": "season_id and competition_name are required"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    try:
-        season_uuid = safe_uuid(season_id)
-    except ValueError:
-        return Response(
-            {"error": "Invalid season_id format"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    season = Season.objects.filter(id=season_uuid).first()
-    if not season:
-        return Response({"error": "Season not found"}, status=status.HTTP_404_NOT_FOUND)
-
-    # Settings come from the first same-named competition that has them
-    same_name = Competition.objects.filter(name__iexact=competition_name)
-    url = (
-        same_name.filter(url__isnull=False)
-        .exclude(url="")
-        .values_list("url", flat=True)
-        .first()
-    )
-    playoff_spots = (
-        same_name.filter(playoff_spots__isnull=False)
-        .values_list("playoff_spots", flat=True)
-        .first()
-    )
-    bracket = (
-        PlayoffBracket.objects.filter(
-            season=season, competition__name__iexact=competition_name
-        )
-        .order_by("created_at")
-        .first()
-    )
-    groups = (
-        Group.objects.filter(season=season, competition__name__iexact=competition_name)
-        .prefetch_related("teams")
-        .order_by("name")
-    )
-
-    return Response(
-        {
-            "competition_name": competition_name,
-            "url": url,
-            "playoff_spots": playoff_spots,
-            "playoffs": serialize_bracket(bracket) if bracket else None,
-            "season": {"id": str(season.id), "name": season.name},
-            "groups": [
-                {
-                    "id": str(group.id),
-                    "name": group.name,
-                    "tiebreaker": group.tiebreaker,
-                    "standings": compute_group_standings(group),
-                }
-                for group in groups
-            ],
-        }
-    )
-
-
-@public_schema.standings_page_schema
-@api_view(["GET"])
-@throttle_classes([PublicRateThrottle])
-def public_standings_page(request):
-    """
-    Public API endpoint for the competitions a league's standings page lists,
-    in the order admins set. Fetch each one's standings from
-    public_league_standings.
-
-    Query Parameters:
-    - league: The page's league, e.g. "pcl" (required)
-    - season_id: Only competitions with groups or a playoff bracket that season
+    - league: The league, e.g. "necc" (required)
+    - season_id: Season to show (default: the current season if the league
+      ran in it, else its most recent)
     """
     league = request.query_params.get("league", "").strip()
     if not league:
         return Response(
             {"error": "league is required"}, status=status.HTTP_400_BAD_REQUEST
         )
-    names = list(
-        StandingsPageCompetition.objects.filter(league=league).values_list(
-            "competition_name", flat=True
-        )
-    )
-
+    selected = None
     season_id = request.query_params.get("season_id", "")
     if season_id:
         try:
-            season_uuid = safe_uuid(season_id)
+            selected = Season.objects.filter(id=safe_uuid(season_id)).first()
         except ValueError:
             return Response(
                 {"error": "Invalid season_id format"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if not Season.objects.filter(id=season_uuid).exists():
+        if not selected:
             return Response(
                 {"error": "Season not found"}, status=status.HTTP_404_NOT_FOUND
             )
-        set_up = {
-            name.lower()
-            for model in (Group, PlayoffBracket)
-            for name in model.objects.filter(season_id=season_uuid).values_list(
-                "competition__name", flat=True
-            )
-        }
-        names = [name for name in names if name.lower() in set_up]
 
-    return Response({"league": league, "competition_names": names})
+    divisions = list(
+        Division.objects.filter(league=league).prefetch_related(
+            "competitions", "events"
+        )
+    )
+    seasons_by_division = division_seasons(divisions)
+    seasons = list(
+        Season.objects.filter(
+            id__in={sid for ids in seasons_by_division.values() for sid in ids}
+        ).order_by("-start_date")
+    )
+    if not selected and seasons:
+        now = timezone.now()
+        selected = next(
+            (s for s in seasons if s.start_date <= now <= s.end_date), seasons[0]
+        )
+
+    shown = [
+        d
+        for d in divisions
+        if selected and selected.id in seasons_by_division.get(d.id, ())
+    ]
+    groups = defaultdict(list)
+    for group in Group.objects.filter(
+        division__in=shown, season=selected
+    ).prefetch_related("teams").select_related("division", "season"):
+        groups[group.division_id].append(group)
+    brackets = defaultdict(list)
+    for bracket in PlayoffBracket.objects.filter(division__in=shown, season=selected):
+        brackets[bracket.division_id].append(bracket)
+
+    # Teams are ordered by the season's latest ranking, then Elo
+    ranking = (
+        Ranking.objects.filter(season=selected).order_by("-date").first()
+        if selected
+        else None
+    )
+    ranks = (
+        dict(ranking.ranking_items.values_list("team_id", "rank")) if ranking else {}
+    )
+
+    def teams(division):
+        records = defaultdict(lambda: [0, 0])
+        for team1_id, team2_id, winner_id in division_matches(
+            division, selected
+        ).filter(status="completed", winner__isnull=False).values_list(
+            "team1_id", "team2_id", "winner_id"
+        ):
+            for team_id in (team1_id, team2_id):
+                records[team_id][0 if team_id == winner_id else 1] += 1
+        members = Team.objects.filter(
+            id__in=division_team_ids(division, selected)
+        ).exclude(name__icontains="bye")
+        ordered = sorted(
+            members,
+            key=lambda t: (
+                ranks.get(t.id) is None,
+                ranks.get(t.id, 0),
+                -t.elo,
+                t.name.lower(),
+            ),
+        )
+        return [
+            {
+                "id": t.id,
+                "name": t.name,
+                "picture": t.picture,
+                "school_name": t.school_name,
+                "elo": t.elo,
+                "rank": ranks.get(t.id),
+                "wins": records[t.id][0],
+                "losses": records[t.id][1],
+            }
+            for t in ordered
+        ]
+
+    def events(division):
+        # Its events that ran this season: by the event's season or its matches'
+        linked = division.events.all()
+        with_matches = set(
+            Match.objects.filter(event_matches__event__in=linked, season=selected)
+            .values_list("event_matches__event_id", flat=True)
+            .distinct()
+        )
+        shown = [
+            e
+            for e in linked
+            if selected and (e.season_id == selected.id or e.id in with_matches)
+        ]
+        return [
+            {
+                "id": e.id,
+                "name": e.name,
+                "picture": e.picture,
+                "start_date": e.start_date,
+                "end_date": e.end_date,
+                "winner": (
+                    {"id": e.winner.id, "name": e.winner.name, "picture": e.winner.picture}
+                    if e.winner
+                    else None
+                ),
+            }
+            for e in sorted(shown, key=lambda e: e.start_date)
+        ]
+
+    def url(division):
+        # The platform page of its competition that season, else any of them
+        competitions = division.competitions.all()
+        this_season = set(
+            Match.objects.filter(competition__in=competitions, season=selected)
+            .values_list("competition_id", flat=True)
+            .distinct()
+        )
+        candidates = sorted(
+            (c for c in competitions if c.url),
+            key=lambda c: (c.id not in this_season, c.name.lower()),
+        )
+        return candidates[0].url if candidates else None
+
+    return Response(
+        {
+            "league": league,
+            "seasons": [{"id": s.id, "name": s.name} for s in seasons],
+            "season": {"id": selected.id, "name": selected.name} if selected else None,
+            "divisions": [
+                {
+                    "id": division.id,
+                    "name": division.name,
+                    "url": url(division),
+                    "playoff_spots": division.playoff_spots,
+                    "groups": [
+                        {
+                            "id": group.id,
+                            "name": group.name,
+                            "tiebreaker": group.tiebreaker,
+                            "standings": compute_group_standings(group),
+                        }
+                        for group in groups[division.id]
+                    ],
+                    "playoffs": [serialize_bracket(b) for b in brackets[division.id]],
+                    "teams": teams(division),
+                    "events": events(division),
+                }
+                for division in shown
+            ],
+        }
+    )
