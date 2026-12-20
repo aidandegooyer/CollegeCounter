@@ -105,8 +105,10 @@ export function CompetitionSelect({
   allowNone = true,
   disabled,
   allowCreate = true,
+  exclude = [],
 }: SelectProps & { allowCreate?: boolean }) {
   const { data: competitions = [] } = useAdminCompetitions();
+  const excluded = exclude.join(",");
   const options = useMemo(
     () =>
       competitions.map((c) => ({
@@ -114,8 +116,9 @@ export function CompetitionSelect({
         label: c.seasons.length
           ? `${c.name} · ${c.seasons.map((s) => s.name).join(", ")}`
           : c.name,
+        disabled: excluded.split(",").includes(c.id),
       })),
-    [competitions],
+    [competitions, excluded],
   );
   return (
     <div className="flex gap-2">
@@ -144,15 +147,18 @@ export function EventSelect({
   placeholder = "Select an event",
   allowNone,
   disabled,
+  exclude = [],
 }: SelectProps) {
   const { data: events = [], isLoading } = useAdminEvents();
+  const excluded = exclude.join(",");
   const options = useMemo(
     () =>
       events.map((e) => ({
         value: e.id,
         label: `${e.name} (${formatDate(e.start_date)})`,
+        disabled: excluded.split(",").includes(e.id),
       })),
-    [events],
+    [events, excluded],
   );
   return (
     <SearchSelect

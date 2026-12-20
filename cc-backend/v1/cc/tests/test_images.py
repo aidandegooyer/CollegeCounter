@@ -14,7 +14,7 @@ from PIL import Image
 
 from cc import image_views, images
 from cc.management.commands import sync_matches
-from cc.models import CustomEvent, Event, Player, Team
+from cc.models import CustomEvent, Event, League, Player, Team
 
 from .helpers import admin_settings, dev_client, fake_response, token_client
 
@@ -231,6 +231,9 @@ class MirrorTests(FakeS3Mixin, TestCase):
     def test_copies_external_pictures_and_skips_ours(self):
         team = Team.objects.create(name="Alpha", picture=FACEIT_URL)
         event = self.make_event("https://i.ibb.co/x/cup.png")
+        league = League.objects.get(slug="pcl")
+        league.picture = "https://example.com/pcl.png"
+        league.save()
         hosted = f"{CDN}/players/p/0123456789ab/512.webp"
         Player.objects.create(name="hosted", picture=hosted)
         Player.objects.create(name="none", picture=None)
@@ -239,13 +242,17 @@ class MirrorTests(FakeS3Mixin, TestCase):
         with patch.object(images, "fetch_image", return_value=png()) as fetch:
             copied, failed = images.mirror_pending()
 
-        self.assertEqual((copied, failed), (2, {}))
+        self.assertEqual((copied, failed), (3, {}))
         self.assertEqual(
             sorted(call.args[0] for call in fetch.call_args_list),
-            sorted([FACEIT_URL, "https://i.ibb.co/x/cup.png"]),
+            sorted(
+                [FACEIT_URL, "https://i.ibb.co/x/cup.png", "https://example.com/pcl.png"]
+            ),
         )
         team.refresh_from_db()
         event.refresh_from_db()
+        league.refresh_from_db()
+        self.assertTrue(league.picture.startswith(f"{CDN}/leagues/{league.pk}/"))
         self.assertTrue(team.picture.startswith(f"{CDN}/teams/{team.pk}/"))
         self.assertTrue(event.picture.startswith(f"{CDN}/events/{event.pk}/"))
         self.assertEqual(Player.objects.get(name="hosted").picture, hosted)
@@ -439,6 +446,13 @@ class UploadPictureTests(FakeS3Mixin, TestCase):
         self.assertEqual(response.status_code, 200)
         event.refresh_from_db()
         self.assertTrue(event.picture.startswith(f"{CDN}/events/{event.id}/"))
+
+    def test_league(self):
+        league = League.objects.get(slug="necc")
+        response = self.upload("upload_league_picture", league.slug, png())
+        self.assertEqual(response.status_code, 200, response.content)
+        league.refresh_from_db()
+        self.assertTrue(league.picture.startswith(f"{CDN}/leagues/{league.id}/"))
 
     def test_needs_admin(self):
         client, patcher = token_client({"role": "base"})

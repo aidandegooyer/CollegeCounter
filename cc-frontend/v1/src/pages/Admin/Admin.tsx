@@ -5,6 +5,7 @@ import {
   CalendarRange,
   ChevronDown,
   CloudDownload,
+  Flag,
   Image,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ import TeamsPage from "./pages/Teams";
 import PlayersPage from "./pages/Players";
 import EventsPage from "./pages/Events";
 import CompetitionsPage from "./pages/Competitions";
+import LeaguesPage from "./pages/Leagues";
 import ImportPage from "./pages/Import";
 import ToolsPage from "./pages/Tools";
 import GraphicPage from "./pages/Graphic";
@@ -43,6 +45,7 @@ const NAV = [
   { to: "/admin/players", label: "Players", icon: User },
   { to: "/admin/events", label: "Events", icon: Trophy },
   { to: "/admin/competitions", label: "Competitions", icon: CalendarRange },
+  { to: "/admin/leagues", label: "Leagues", icon: Flag },
   { to: "/admin/import", label: "Import", icon: CloudDownload },
   { to: "/admin/tools", label: "Tools", icon: Wrench },
   { to: "/admin/graphic", label: "Graphic", icon: Image },
@@ -127,6 +130,12 @@ export default function Admin() {
             <Route path="events" element={<EventsPage />} />
             <Route path="events/:eventId" element={<EventsPage />} />
             <Route path="competitions" element={<CompetitionsPage />} />
+            <Route path="leagues" element={<LeaguesPage />} />
+            <Route path="leagues/:league" element={<LeaguesPage />} />
+            <Route
+              path="leagues/:league/:divisionId"
+              element={<LeaguesPage />}
+            />
             <Route path="import" element={<ImportPage />} />
             <Route path="tools" element={<ToolsPage />} />
             <Route path="graphic" element={<GraphicPage />} />

@@ -96,6 +96,14 @@ export const uploadPlayerPicture = async (
   return { picture_url };
 };
 
+export const uploadLeaguePicture = async (
+  slug: string,
+  pictureFile: File
+): Promise<{picture_url: string}> => {
+  const picture_url = await uploadPicture(`/leagues/${slug}/picture/`, pictureFile);
+  return { picture_url };
+};
+
 export const uploadEventPicture = async (
   customEventId: string,
   pictureFile: File

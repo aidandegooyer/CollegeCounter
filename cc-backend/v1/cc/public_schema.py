@@ -334,6 +334,10 @@ matches_schema = public_schema(
         str_param("date_to", "On or before (a bare date includes that day)"),
         uuid_param("season_id", "Matches in this season"),
         uuid_param("competition_id", "Matches in this competition"),
+        uuid_param(
+            "division_id",
+            "Matches in this league division's competitions or events",
+        ),
         str_param(
             "competition_name",
             "Exact competition name, ignoring case (see /competitions)",
@@ -368,6 +372,9 @@ seasons_schema = public_schema(
 
 class CompetitionName(serializers.Serializer):
     name = serializers.CharField()
+    url = serializers.URLField(
+        allow_null=True, help_text="The league's page on its home platform"
+    )
 
 
 class CompetitionNames(serializers.Serializer):
@@ -556,4 +563,175 @@ team_recent_form_schema = public_schema(
             "limit", OpenApiTypes.INT, description="Completed matches, at most 5 (default 3)"
         ),
     ],
+)
+
+
+# --- Leagues ---------------------------------------------------------------
+
+
+class LeagueInfo(serializers.Serializer):
+    slug = serializers.CharField(help_text="Its page is /leagues/<slug>")
+    title = serializers.CharField(help_text='Short name, e.g. "NECC"')
+    full_name = serializers.CharField(help_text="May be empty")
+    abbreviation = serializers.CharField(help_text="May be empty")
+    description = serializers.CharField(help_text="May be empty")
+    picture = serializers.URLField(allow_null=True, help_text="Logo")
+    logo_on_light = serializers.BooleanField(
+        help_text="Show the logo on a light backdrop (it's dark)"
+    )
+
+
+class LeagueInfoList(serializers.Serializer):
+    results = LeagueInfo(many=True)
+
+
+leagues_schema = public_schema(
+    "list_leagues",
+    "List leagues",
+    LeagueInfoList,
+    errors=(),
+    description=(
+        "Every league the site covers, in the order the site shows them. A "
+        "league is listed once it has a division."
+    ),
+)
+
+
+class StandingsTeam(TeamWithPicture):
+    school_name = serializers.CharField(allow_null=True)
+
+
+class Standing(serializers.Serializer):
+    seed = serializers.IntegerField(help_text="Teams with identical records share a seed")
+    team = StandingsTeam()
+    wins = serializers.IntegerField()
+    losses = serializers.IntegerField()
+    played = serializers.IntegerField()
+
+
+class StandingsGroup(Ref):
+    tiebreaker = serializers.ChoiceField(choices=["overall_record", "necc"])
+    standings = Standing(many=True, help_text="Best record first")
+
+
+class PlayoffMatch(serializers.Serializer):
+    id = serializers.UUIDField()
+    date = serializers.DateTimeField()
+    status = serializers.ChoiceField(choices=MATCH_STATUSES)
+    team1 = TeamWithPicture()
+    team2 = TeamWithPicture()
+    score_team1 = serializers.IntegerField()
+    score_team2 = serializers.IntegerField()
+    winner_id = serializers.UUIDField(allow_null=True)
+    competition_name = serializers.CharField(allow_null=True)
+
+
+class PlayoffSlot(serializers.Serializer):
+    round = serializers.IntegerField(help_text="1 is the first round")
+    position = serializers.IntegerField(help_text="1 is the top of the round")
+    match = PlayoffMatch(allow_null=True)
+    bye_team = TeamWithPicture(
+        allow_null=True, help_text="Advances without a match"
+    )
+
+
+class PlayoffBracket(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField(help_text='e.g. "Upper Bracket"')
+    rounds = serializers.IntegerField()
+    round_sizes = serializers.ListField(
+        child=serializers.IntegerField(),
+        help_text="Match slots in each round, first to last, as admins set them",
+    )
+    round_names = serializers.ListField(
+        child=serializers.CharField(), help_text="First round to final"
+    )
+    slots = PlayoffSlot(
+        many=True,
+        help_text=(
+            "Filled slots only; round r has round_sizes[r - 1] slots and the "
+            "missing ones are still to be decided"
+        ),
+    )
+
+
+class LeagueTeam(Ref):
+    picture = serializers.URLField(allow_null=True)
+    school_name = serializers.CharField(allow_null=True)
+    elo = serializers.IntegerField()
+    rank = serializers.IntegerField(
+        allow_null=True,
+        help_text="In the season's latest ranking, if the team is in it",
+    )
+    wins = serializers.IntegerField(help_text="Completed division matches that season")
+    losses = serializers.IntegerField()
+
+
+class LeagueEvent(Ref):
+    picture = serializers.URLField(allow_null=True)
+    start_date = serializers.DateTimeField()
+    end_date = serializers.DateTimeField()
+    winner = TeamWithPicture(allow_null=True)
+
+
+class LeagueDivision(Ref):
+    url = serializers.URLField(
+        allow_null=True,
+        help_text=(
+            "Its page on its home platform: from its competition that season, "
+            "else any of its competitions with one"
+        ),
+    )
+    playoff_spots = serializers.IntegerField(
+        allow_null=True,
+        help_text="How many teams at the top of each group make playoffs",
+    )
+    groups = StandingsGroup(many=True)
+    playoffs = PlayoffBracket(
+        many=True, help_text="Single-elimination playoff brackets, oldest first"
+    )
+    events = LeagueEvent(
+        many=True,
+        help_text=(
+            "Events the division covers that ran in the season (by the event's "
+            "season or its matches'), oldest first"
+        ),
+    )
+    teams = LeagueTeam(
+        many=True,
+        help_text="The division's teams that season, by ranking (unranked last, by Elo)",
+    )
+
+
+class League(serializers.Serializer):
+    league = serializers.CharField()
+    seasons = SeasonRef(many=True, help_text="Most recent first")
+    season = SeasonRef(allow_null=True, help_text="The season shown")
+    divisions = LeagueDivision(
+        many=True, help_text="Those that ran in the season, in the order admins set"
+    )
+
+
+league_schema = public_schema(
+    "get_league",
+    "Get a league's divisions, groups and playoffs for a season",
+    League,
+    [
+        OpenApiParameter(
+            "league", OpenApiTypes.STR, required=True, description='e.g. "necc"'
+        ),
+        uuid_param(
+            "season_id",
+            "Season to show; default the current one, else the most recent",
+        ),
+    ],
+    errors=(400, 404),
+    description=(
+        "A league's divisions each take their teams and matches from one or "
+        "more competitions, and any events linked to them. Group records count "
+        "every completed match a team played in the division's competitions "
+        "that season; event matches don't count toward them. Groups and "
+        "brackets are set up by admins; a division without any has empty "
+        "`groups` and `playoffs` lists. An unknown league has no seasons."
+    ),
 )

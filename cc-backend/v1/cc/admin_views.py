@@ -850,3 +850,38 @@ def create_competition(request):
             {"error": f"Failed to create competition: {str(e)}"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+
+@api_view(["PATCH"])
+@firebase_auth_required(min_role="admin")
+def update_competition(request, competition_id):
+    """
+    Update a competition's link to its page on its home platform, shown as
+    "View on Original Platform" on league pages.
+
+    Expected request format:
+    {
+        "url": "https://..."  // "" or null clears it
+    }
+    """
+    from .competition_urls import clean_competition_url
+    from .models import Competition
+
+    competition = Competition.objects.filter(id=competition_id).first()
+    if not competition:
+        return Response(
+            {"error": f"Competition with ID {competition_id} not found"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    if "url" not in request.data:
+        return Response({"error": "url is required"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        competition.url = clean_competition_url(request.data.get("url"))
+    except ValueError as e:
+        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    competition.save(update_fields=["url"])
+    logger.info(f"Updated the URL of competition {competition.name} ({competition.id})")
+    return Response(
+        {"id": str(competition.id), "name": competition.name, "url": competition.url}
+    )

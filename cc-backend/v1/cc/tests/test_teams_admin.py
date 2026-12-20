@@ -8,14 +8,16 @@ from django.urls import reverse
 from cc.models import (
     Competition,
     CustomEvent,
+    Division,
     Event,
+    Group,
     Match,
     Participant,
     Player,
     Team,
 )
 
-from .helpers import Fixtures, admin_settings, dev_client, fake_response
+from .helpers import Fixtures, admin_settings, dev_client, fake_response, past_season
 
 
 @admin_settings
@@ -159,6 +161,26 @@ class MergeTeamsTests(Fixtures, TestCase):
         self.assertEqual((as_team1.team1, as_team1.winner), (self.alpha, self.alpha))
         self.assertEqual(as_team2.team2, self.alpha)
         self.assertEqual(moved.team, self.alpha)
+
+    def test_merge_moves_groups(self):
+        charlie = Team.objects.create(name="Charlie")
+        division = Division.objects.create(league_id="necc", name="D1")
+        other = Division.objects.create(league_id="necc", name="D2")
+        moves = Group.objects.create(name="A", division=division, season=self.season)
+        moves.teams.set([self.bravo, charlie])
+        # Alpha already has a group in this division season, so isn't added
+        Group.objects.create(
+            name="B", division=other, season=self.season
+        ).teams.set([self.alpha])
+        clash = Group.objects.create(name="C", division=other, season=past_season())
+        clash.teams.set([self.bravo])
+        same = Group.objects.create(name="D", division=other, season=self.season)
+        same.teams.set([self.bravo])
+
+        self.assertEqual(self.merge(self.alpha.id, self.bravo.id).status_code, 200)
+        self.assertEqual(set(moves.teams.all()), {self.alpha, charlie})
+        self.assertEqual(set(clash.teams.all()), {self.alpha})
+        self.assertEqual(set(same.teams.all()), set())
 
     def test_merge_combines_participants_in_same_competition(self):
         existing = Participant.objects.create(

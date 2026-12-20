@@ -6,10 +6,12 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import logo from "../assets/0.1x/C Logo@0.1x.png";
 import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { LeagueLogo } from "@/components/LeagueLogo";
+import { usePublicLeagues } from "@/services/hooks";
 
 function Navbar() {
   const location = useLocation();
@@ -35,7 +37,8 @@ function Navbar() {
   return (
     <nav
       ref={navRef}
-      className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md">
+      className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md"
+    >
       {isDevelopment && (
         <div className="mb-4 bg-yellow-500 px-4 py-2 text-center text-sm font-semibold text-black">
           🚧 DEVELOPMENT MODE - Using local API
@@ -60,18 +63,25 @@ function Navbar() {
         </NavLink>
         <ul className="flex items-center space-x-6">
           {PRIMARY_LINKS.map((link) => (
-            <li key={link.to} className="hidden sm:block">
-              <NavLink
-                to={link.to}
-                className={`transition-colors hover:text-blue-200 ${
-                  location.pathname === link.to
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {link.label}
-              </NavLink>
-            </li>
+            <Fragment key={link.to}>
+              <li className="hidden sm:block">
+                <NavLink
+                  to={link.to}
+                  className={`transition-colors hover:text-blue-200 ${
+                    location.pathname === link.to
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {link.label}
+                </NavLink>
+              </li>
+              {link.to === LEAGUES_AFTER && (
+                <li className="hidden sm:block">
+                  <LeaguesMenu />
+                </li>
+              )}
+            </Fragment>
           ))}
           <li>
             <MoreMenu />
@@ -96,11 +106,120 @@ const PRIMARY_LINKS = [
   { to: "/matches", label: "Matches" },
 ];
 
+// The Leagues dropdown sits after this link, the last of the primary links
+const LEAGUES_AFTER = "/matches";
+
 const MORE_LINKS = [
   { to: "/events", label: "Events" },
   { to: "/head-to-head", label: "Head to Head" },
   { to: "/about", label: "About Us" },
 ];
+
+const isActivePath = (pathname: string, to: string) =>
+  pathname === to || pathname.startsWith(`${to}/`);
+
+// Every league's page
+function LeaguesMenu() {
+  const location = useLocation();
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger
+        className={`flex cursor-pointer items-center gap-1 transition-colors hover:text-blue-200 ${
+          isActivePath(location.pathname, "/leagues")
+            ? "text-foreground"
+            : "text-muted-foreground"
+        }`}
+      >
+        Leagues
+        <ChevronDown
+          className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-1">
+        <LeagueLinks onNavigate={() => setIsOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// compact: smaller rows, for the list nested in the phone menu
+function LeagueLinks({
+  onNavigate,
+  compact = false,
+}: {
+  onNavigate: () => void;
+  compact?: boolean;
+}) {
+  const location = useLocation();
+  const { data: leagues, isError } = usePublicLeagues();
+  const linkClass = (active: boolean) =>
+    `hover:bg-muted flex items-center gap-2 rounded-sm px-2 transition-colors sm:py-1.5 sm:text-sm ${
+      compact ? "py-1.5" : "py-2"
+    } ${active ? "text-foreground" : "text-muted-foreground"}`;
+
+  if (!leagues) {
+    return (
+      <p className="text-muted-foreground px-2 py-1.5 text-sm">
+        {isError ? "Couldn't load the leagues" : "Loading…"}
+      </p>
+    );
+  }
+
+  return (
+    <ul>
+      {leagues.map((league) => (
+        <li key={league.slug}>
+          <NavLink
+            to={`/leagues/${league.slug}`}
+            onClick={onNavigate}
+            className={linkClass(
+              isActivePath(location.pathname, `/leagues/${league.slug}`),
+            )}
+          >
+            <LeagueLogo
+              league={league}
+              className={`${compact ? "size-5" : "size-6"} rounded-sm`}
+            />
+            <span className="truncate">{league.title}</span>
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The phone menu's Leagues row: a peer of the other pages that expands to
+// list the leagues, indented under it. Open to begin with on a league's page.
+function MobileLeagues({ onNavigate }: { onNavigate: () => void }) {
+  const location = useLocation();
+  const active = isActivePath(location.pathname, "/leagues");
+  const [expanded, setExpanded] = useState(active);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className={`hover:bg-muted flex w-full cursor-pointer items-center justify-between rounded-sm px-2 py-2 transition-colors ${
+          active ? "text-foreground" : "text-muted-foreground"
+        }`}
+      >
+        Leagues
+        <ChevronDown
+          className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
+      {expanded && (
+        <div className="mb-1 ml-3 border-l pl-1 text-sm">
+          <LeagueLinks onNavigate={onNavigate} compact />
+        </div>
+      )}
+    </>
+  );
+}
 
 // Less-used pages, grouped to keep the navbar from crowding. On mobile the
 // primary links collapse into this menu too.
@@ -108,8 +227,7 @@ function MoreMenu() {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
-  const isActive = (to: string) =>
-    location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const isActive = (to: string) => isActivePath(location.pathname, to);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -133,22 +251,30 @@ function MoreMenu() {
           />
         </span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-48 p-1 sm:w-40">
+      <PopoverContent align="end" className="w-64 p-1 sm:w-40">
         <ul>
           {PRIMARY_LINKS.map((link) => (
-            <li key={link.to} className="sm:hidden">
-              <NavLink
-                to={link.to}
-                onClick={() => setIsOpen(false)}
-                className={`hover:bg-muted block rounded-sm px-2 py-2 transition-colors ${
-                  isActive(link.to)
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {link.label}
-              </NavLink>
-            </li>
+            <Fragment key={link.to}>
+              <li className="sm:hidden">
+                <NavLink
+                  to={link.to}
+                  onClick={() => setIsOpen(false)}
+                  className={`hover:bg-muted block rounded-sm px-2 py-2 transition-colors ${
+                    isActive(link.to)
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {link.label}
+                </NavLink>
+              </li>
+              {/* On phones the leagues dropdown lives in this menu */}
+              {link.to === LEAGUES_AFTER && (
+                <li className="sm:hidden">
+                  <MobileLeagues onNavigate={() => setIsOpen(false)} />
+                </li>
+              )}
+            </Fragment>
           ))}
           {MORE_LINKS.map((link) => (
             <li key={link.to}>

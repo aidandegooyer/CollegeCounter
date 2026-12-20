@@ -9,6 +9,8 @@ import {
   fetchPublicPlayers,
   fetchPublicMatches,
   fetchPublicCompetitions,
+  fetchPublicLeague,
+  fetchPublicLeagues,
   fetchPublicSeasons,
   fetchPublicRankings,
   fetchPublicRankingItems,
@@ -186,6 +188,33 @@ export function usePublicCompetitions(
     queryFn: () => fetchPublicCompetitions(params),
     staleTime: DEFAULT_STALE_TIME,
     ...options,
+  });
+}
+
+// Every league, in the order the site shows them
+export function usePublicLeagues() {
+  return useQuery({
+    queryKey: ["public", "leagues"],
+    queryFn: fetchPublicLeagues,
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+// A league's page; without a season, the backend picks one
+export function usePublicLeague(
+  league: string,
+  seasonId: string | undefined,
+  options: QueryOptions<typeof fetchPublicLeague> = {},
+) {
+  return useQuery({
+    queryKey: ["public", "league", league, seasonId ?? null],
+    queryFn: () => fetchPublicLeague({ league, season_id: seasonId }),
+    staleTime: DEFAULT_STALE_TIME,
+    // Keep the last season up while another loads, but not another league's
+    placeholderData: (previous) =>
+      previous?.league === league ? previous : undefined,
+    ...options,
+    enabled: !!league && options.enabled !== false,
   });
 }
 

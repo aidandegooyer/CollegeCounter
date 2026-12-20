@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Home from "@/pages/Home/Home";
 import Rankings from "@/pages/Rankings/Rankings";
+import { League } from "@/pages/Leagues/League";
 import Footer from "@/components/Footer";
 import Matches from "@/pages/Matches/Matches";
 import News from "@/pages/News/News";
@@ -93,6 +94,14 @@ function App() {
             <Route path="/news" element={<News />} />
             <Route path="/news/:slug" element={<Article />} />
             <Route path="/rankings" element={<Rankings />} />
+            {/* No page listing every league: the navbar's dropdown links each */}
+            <Route path="/leagues" element={<Navigate to="/" replace />} />
+            <Route path="/leagues/:league" element={<League />} />
+            {/* Old address of the league pages */}
+            <Route
+              path="/leagues/:league/standings"
+              element={<Navigate to=".." relative="path" replace />}
+            />
             <Route path="/about" element={<AboutUs />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/matches" element={<Matches />} />
