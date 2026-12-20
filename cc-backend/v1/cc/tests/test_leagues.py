@@ -178,10 +178,17 @@ class LeagueAdminTests(Fixtures, TestCase):
 
 
 class PublicLeaguesTests(TestCase):
+    def results(self):
+        return APIClient().get(reverse("public_leagues")).json()["results"]
+
     def test_lists_leagues_in_order(self):
+        for slug in SEEDED:
+            # Two, to check a league isn't listed once per division
+            Division.objects.create(league_id=slug, name="D1")
+            Division.objects.create(league_id=slug, name="D2")
         League.objects.filter(slug="ccl").update(order=0)
         League.objects.filter(slug="pcl").update(order=3)
-        results = APIClient().get(reverse("public_leagues")).json()["results"]
+        results = self.results()
         self.assertEqual([r["slug"] for r in results], ["ccl", "necc", "longhorn", "pcl"])
         self.assertEqual(
             set(results[0]),
@@ -190,6 +197,11 @@ class PublicLeaguesTests(TestCase):
                 "picture", "logo_on_light",
             },
         )
+
+    def test_a_league_without_divisions_is_hidden(self):
+        self.assertEqual(self.results(), [])
+        Division.objects.create(league_id="necc", name="D1")
+        self.assertEqual([r["slug"] for r in self.results()], ["necc"])
 
 
 class SeedMigrationTests(TestCase):

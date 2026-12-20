@@ -89,13 +89,18 @@ function GroupsEditor({ scope }: { scope: GroupScope }) {
   const { groups, candidates } = useGroupData(scope);
   // The group being edited, or "new"
   const [editing, setEditing] = useState<string>("new");
+  // Bumped after each save, so the form starts fresh even when it stays on
+  // "new" (its teams would otherwise stay ticked, now in the created group)
+  const [formVersion, setFormVersion] = useState(0);
 
+  // The league page shows groups too, so its cached copy goes stale
   const reload = () =>
-    Promise.all(
-      Object.values(groupKeys(scope)).map((queryKey) =>
+    Promise.all([
+      ...Object.values(groupKeys(scope)).map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }),
       ),
-    );
+      queryClient.invalidateQueries({ queryKey: ["public"] }),
+    ]);
 
   const remove = async (group: Group) => {
     const ok = await confirm({
@@ -171,13 +176,14 @@ function GroupsEditor({ scope }: { scope: GroupScope }) {
         </button>
       </div>
       <GroupForm
-        key={editing}
+        key={`${editing}-${formVersion}`}
         scope={scope}
         group={group}
         candidates={candidates.data ?? []}
         onSaved={async () => {
           await reload();
           setEditing("new");
+          setFormVersion((v) => v + 1);
         }}
         onCancel={() => setEditing("new")}
         onDelete={group && (() => remove(group))}

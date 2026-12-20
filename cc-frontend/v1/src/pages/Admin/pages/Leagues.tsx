@@ -154,9 +154,16 @@ export default function LeaguesPage() {
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">
                       {league.title}
                     </span>
-                    <span className="text-muted-foreground shrink-0 text-xs">
-                      {plural(league.division_count, "division")}
-                    </span>
+                    {/* The public site only lists leagues with a division */}
+                    {league.division_count === 0 ? (
+                      <span title="Not on the site until it has a division">
+                        <Pill>Hidden</Pill>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground shrink-0 text-xs">
+                        {plural(league.division_count, "division")}
+                      </span>
+                    )}
                   </div>
                 </ListRow>
               ))

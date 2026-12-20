@@ -590,7 +590,10 @@ leagues_schema = public_schema(
     "List leagues",
     LeagueInfoList,
     errors=(),
-    description="Every league the site covers, in the order the site shows them.",
+    description=(
+        "Every league the site covers, in the order the site shows them. A "
+        "league is listed once it has a division."
+    ),
 )
 
 

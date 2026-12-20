@@ -69,10 +69,14 @@ export function PlayoffsEditor({
     queryKey: bracketsKey,
     queryFn: () => listPlayoffBrackets(scope),
   });
-  const setBrackets = (update: (current: Bracket[]) => Bracket[]) =>
+  // Every bracket change goes through here; the league page shows brackets
+  // too, so its cached copy is refetched
+  const setBrackets = (update: (current: Bracket[]) => Bracket[]) => {
     queryClient.setQueryData<Bracket[]>(bracketsKey, (current = []) =>
       update(current),
     );
+    queryClient.invalidateQueries({ queryKey: ["public"] });
+  };
 
   if (error) {
     return (

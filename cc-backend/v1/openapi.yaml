@@ -241,6 +241,7 @@ paths:
     get:
       operationId: list_leagues
       description: Every league the site covers, in the order the site shows them.
+        A league is listed once it has a division.
       summary: List leagues
       tags:
       - public

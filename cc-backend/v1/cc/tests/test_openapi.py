@@ -260,6 +260,8 @@ class ResponsesMatchSchemaTests(PublicFixtures, TestCase):
 
     def test_leagues(self):
         League.objects.filter(slug="pcl").update(picture="https://example.com/pcl.png")
+        # Only leagues with a division are listed
+        Division.objects.create(league_id="pcl", name="D1")
         data = self.assert_matches_schema("public_leagues")
         self.assertEqual(data["results"][0]["slug"], "pcl")
 

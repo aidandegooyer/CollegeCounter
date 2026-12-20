@@ -1714,7 +1714,10 @@ def public_team_ranking_history(request):
 @api_view(["GET"])
 @throttle_classes([PublicRateThrottle])
 def public_leagues(request):
-    """Public API endpoint listing the leagues, in the order the site shows them."""
+    """
+    Public API endpoint listing the leagues, in the order the site shows them.
+    A league shows once it has a division, so admins can set one up unseen.
+    """
     return Response(
         {
             "results": [
@@ -1727,7 +1730,7 @@ def public_leagues(request):
                     "picture": league.picture,
                     "logo_on_light": league.logo_on_light,
                 }
-                for league in League.objects.all()
+                for league in League.objects.filter(divisions__isnull=False).distinct()
             ]
         }
     )

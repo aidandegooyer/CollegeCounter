@@ -22,7 +22,7 @@ LEAGUES = [
         "full_name": "National Esports Collegiate Conference",
         "abbreviation": "NECC",
         "description": "The National Esports Collegiate Conference (NECC). "
-        "Collegiate competiton ranging from Division 1 to Division IV.",
+        "Collegiate competition ranging from Division 1 to Division IV.",
         "logo_on_light": True,
     },
     {
@@ -30,7 +30,7 @@ LEAGUES = [
         "title": "Longhorn League",
         "full_name": "Longhorn League",
         "abbreviation": "LHL",
-        "description": "A grassroots collegiate league founded created by the "
+        "description": "A grassroots collegiate league founded by the "
         "University of Texas at Austin.",
     },
     {
@@ -38,7 +38,7 @@ LEAGUES = [
         "title": "Canadian Collegiate League (CCL)",
         "full_name": "Canadian Collegiate League",
         "abbreviation": "CCL",
-        "description": "Exclusive collegiate competition for schools in located "
+        "description": "Exclusive collegiate competition for schools located "
         "in the true north.",
     },
 ]

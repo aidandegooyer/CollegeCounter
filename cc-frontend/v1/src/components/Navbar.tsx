@@ -37,7 +37,8 @@ function Navbar() {
   return (
     <nav
       ref={navRef}
-      className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md">
+      className="bg-background/80 border-border sticky top-0 z-50 w-full px-4 py-3 backdrop-blur-md"
+    >
       {isDevelopment && (
         <div className="mb-4 bg-yellow-500 px-4 py-2 text-center text-sm font-semibold text-black">
           🚧 DEVELOPMENT MODE - Using local API
@@ -63,23 +64,23 @@ function Navbar() {
         <ul className="flex items-center space-x-6">
           {PRIMARY_LINKS.map((link) => (
             <Fragment key={link.to}>
-            <li className="hidden sm:block">
-              <NavLink
-                to={link.to}
-                className={`transition-colors hover:text-blue-200 ${
-                  location.pathname === link.to
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {link.label}
-              </NavLink>
-            </li>
-            {link.to === LEAGUES_AFTER && (
               <li className="hidden sm:block">
-                <LeaguesMenu />
+                <NavLink
+                  to={link.to}
+                  className={`transition-colors hover:text-blue-200 ${
+                    location.pathname === link.to
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {link.label}
+                </NavLink>
               </li>
-            )}
+              {link.to === LEAGUES_AFTER && (
+                <li className="hidden sm:block">
+                  <LeaguesMenu />
+                </li>
+              )}
             </Fragment>
           ))}
           <li>
@@ -105,8 +106,8 @@ const PRIMARY_LINKS = [
   { to: "/matches", label: "Matches" },
 ];
 
-// The Leagues dropdown sits after this link, between Rankings and Matches
-const LEAGUES_AFTER = "/rankings";
+// The Leagues dropdown sits after this link, the last of the primary links
+const LEAGUES_AFTER = "/matches";
 
 const MORE_LINKS = [
   { to: "/events", label: "Events" },
@@ -143,13 +144,20 @@ function LeaguesMenu() {
   );
 }
 
-function LeagueLinks({ onNavigate }: { onNavigate: () => void }) {
+// compact: smaller rows, for the list nested in the phone menu
+function LeagueLinks({
+  onNavigate,
+  compact = false,
+}: {
+  onNavigate: () => void;
+  compact?: boolean;
+}) {
   const location = useLocation();
   const { data: leagues, isError } = usePublicLeagues();
   const linkClass = (active: boolean) =>
-    `hover:bg-muted flex items-center gap-2 rounded-sm px-2 py-2 transition-colors sm:py-1.5 sm:text-sm ${
-      active ? "text-foreground" : "text-muted-foreground"
-    }`;
+    `hover:bg-muted flex items-center gap-2 rounded-sm px-2 transition-colors sm:py-1.5 sm:text-sm ${
+      compact ? "py-1.5" : "py-2"
+    } ${active ? "text-foreground" : "text-muted-foreground"}`;
 
   if (!leagues) {
     return (
@@ -170,12 +178,46 @@ function LeagueLinks({ onNavigate }: { onNavigate: () => void }) {
               isActivePath(location.pathname, `/leagues/${league.slug}`),
             )}
           >
-            <LeagueLogo league={league} className="size-6 rounded-sm" />
+            <LeagueLogo
+              league={league}
+              className={`${compact ? "size-5" : "size-6"} rounded-sm`}
+            />
             <span className="truncate">{league.title}</span>
           </NavLink>
         </li>
       ))}
     </ul>
+  );
+}
+
+// The phone menu's Leagues row: a peer of the other pages that expands to
+// list the leagues, indented under it. Open to begin with on a league's page.
+function MobileLeagues({ onNavigate }: { onNavigate: () => void }) {
+  const location = useLocation();
+  const active = isActivePath(location.pathname, "/leagues");
+  const [expanded, setExpanded] = useState(active);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className={`hover:bg-muted flex w-full cursor-pointer items-center justify-between rounded-sm px-2 py-2 transition-colors ${
+          active ? "text-foreground" : "text-muted-foreground"
+        }`}
+      >
+        Leagues
+        <ChevronDown
+          className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
+      {expanded && (
+        <div className="mb-1 ml-3 border-l pl-1 text-sm">
+          <LeagueLinks onNavigate={onNavigate} compact />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -213,30 +255,25 @@ function MoreMenu() {
         <ul>
           {PRIMARY_LINKS.map((link) => (
             <Fragment key={link.to}>
-            <li className="sm:hidden">
-              <NavLink
-                to={link.to}
-                onClick={() => setIsOpen(false)}
-                className={`hover:bg-muted block rounded-sm px-2 py-2 transition-colors ${
-                  isActive(link.to)
-                    ? "text-foreground"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {link.label}
-              </NavLink>
-            </li>
-            {/* On phones the leagues dropdown lives in this menu */}
-            {link.to === LEAGUES_AFTER && (
               <li className="sm:hidden">
-                <div className="bg-border my-1 h-px" />
-                <div className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold uppercase">
-                  Leagues
-                </div>
-                <LeagueLinks onNavigate={() => setIsOpen(false)} />
-                <div className="bg-border my-1 h-px" />
+                <NavLink
+                  to={link.to}
+                  onClick={() => setIsOpen(false)}
+                  className={`hover:bg-muted block rounded-sm px-2 py-2 transition-colors ${
+                    isActive(link.to)
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {link.label}
+                </NavLink>
               </li>
-            )}
+              {/* On phones the leagues dropdown lives in this menu */}
+              {link.to === LEAGUES_AFTER && (
+                <li className="sm:hidden">
+                  <MobileLeagues onNavigate={() => setIsOpen(false)} />
+                </li>
+              )}
             </Fragment>
           ))}
           {MORE_LINKS.map((link) => (
