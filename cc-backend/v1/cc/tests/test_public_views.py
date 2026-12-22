@@ -86,6 +86,16 @@ class PublicSearchTests(PublicFixtures, TestCase):
         self.assertIsNone(body["events"][0]["season"])
         self.assertIsNone(body["events"][0]["winner"])
 
+    def test_excludes_private_events(self):
+        for name, is_public in [("cup public", True), ("cup private", False), ("cup plain", None)]:
+            event = Event.objects.create(
+                name=name, start_date="2025-10-01T00:00:00Z", end_date="2025-10-02T00:00:00Z"
+            )
+            if is_public is not None:
+                CustomEvent.objects.create(event=event, is_public=is_public)
+        body = self.get("public_search", "q=cup").json()
+        self.assertCountEqual([e["name"] for e in body["events"]], ["cup public", "cup plain"])
+
     def test_excludes_bye_teams(self):
         body = self.get("public_search", "q=bye").json()
         self.assertEqual(body["teams"], [])

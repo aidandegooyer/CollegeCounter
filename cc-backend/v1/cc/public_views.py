@@ -121,6 +121,7 @@ def public_search(request):
             | Q(custom_details__division__icontains=query_text)
             | Q(custom_details__format__icontains=query_text)
         )
+        .exclude(custom_details__is_public=False)
         .select_related("winner", "season")
         .order_by("-start_date")
         .distinct()[:limit]

@@ -91,8 +91,6 @@ function convertLeagueSpotDataToSchema(leagueSpotData: RawPayload): RawPayload {
               num_in_bracket: index + 1,
             }
           : null,
-        // Add original LeagueSpot data for debugging
-        _leaguespot_original: match,
       };
     })
     .filter((match: RawPayload) => {
@@ -120,11 +118,9 @@ function convertLeagueSpotDataToSchema(leagueSpotData: RawPayload): RawPayload {
       return true;
     });
 
-  return {
-    items: convertedMatches,
-    // Preserve original data structure for reference
-    _leaguespot_raw: leagueSpotData,
-  };
+  // Only what the backend reads: with LeagueSpot's raw data as well, a stage
+  // of about 28 matches is over Django's 2.5 MB request limit
+  return { items: convertedMatches };
 }
 
 // Helper function to convert match state to status
@@ -171,8 +167,6 @@ function convertPlayersToFaceitFormat(users: RawPayload[]): RawPayload[] {
         faceit_url: "",
         // Add captain flag for easier identification
         is_captain: isCaptain,
-        // Store original user data
-        _leaguespot_original: user,
       };
     });
 }
