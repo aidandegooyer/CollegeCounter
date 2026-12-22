@@ -812,7 +812,19 @@ export interface RankingSnapshotResponse {
   season_name: string;
   teams_ranked: number;
   snapshot_date: string;
+  // Matches since the snapshot's date whose Elo couldn't be undone; above 0,
+  // a backdated snapshot is approximate
+  untracked_matches: number;
   message: string;
+}
+
+// A saved week of rankings
+export interface RankingSnapshot {
+  id: string;
+  date: string;
+  season: { id: string; name: string } | null;
+  team_count: number;
+  leader: { id: string; name: string } | null; // its #1 team
 }
 
 export const updatePlayerElo = async (
@@ -956,15 +968,35 @@ export const retryMatchSync = async (
   return response.data;
 };
 
+// With a past date, ranks teams by their Elo as of then; otherwise by their
+// current Elo. Without a season, the newest
 export const createRankingSnapshot = async (
   options: {
     season_id?: string;
+    date?: string;
   } = {},
 ): Promise<RankingSnapshotResponse> => {
-  const response = await api.post(`/rankings/snapshot/`, {
-    season_id: options.season_id || "",
-  });
+  const response = await api.post(`/rankings/snapshot/`, options);
   return response.data;
+};
+
+// Newest first
+export const listRankingSnapshots = async (): Promise<RankingSnapshot[]> => {
+  const response = await api.get(`/rankings/`);
+  return response.data.snapshots;
+};
+
+// Moves it to another date; its ranks and Elo don't change
+export const updateRankingSnapshot = async (
+  id: string,
+  data: { date: string },
+): Promise<RankingSnapshot> => {
+  const response = await api.patch(`/rankings/${id}/`, data);
+  return response.data.snapshot;
+};
+
+export const deleteRankingSnapshot = async (id: string): Promise<void> => {
+  await api.delete(`/rankings/${id}/`);
 };
 
 // Raw third-party payloads (FACEIT, Playfly, Regents League, LeagueSpot) that

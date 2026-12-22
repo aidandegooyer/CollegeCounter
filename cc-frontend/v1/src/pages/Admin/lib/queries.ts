@@ -7,6 +7,7 @@ import {
   fetchPublicEvents,
   fetchSeasons,
   listCompetitions,
+  listRankingSnapshots,
   type CustomEvent,
   type PublicEvent,
 } from "@/services/api";
@@ -23,6 +24,7 @@ export const adminKeys = {
   seasons: ["admin", "seasons"] as const,
   competitions: ["admin", "competitions"] as const,
   events: ["admin", "events"] as const,
+  rankings: ["admin", "rankings"] as const,
 };
 
 export type AdminDataKey = keyof typeof adminKeys;
@@ -68,6 +70,13 @@ export const useAdminCompetitions = () =>
       (await listCompetitions()).competitions.sort((a, b) =>
         a.name.localeCompare(b.name),
       ),
+    ...listOptions,
+  });
+
+export const useAdminRankings = () =>
+  useQuery({
+    queryKey: adminKeys.rankings,
+    queryFn: listRankingSnapshots,
     ...listOptions,
   });
 

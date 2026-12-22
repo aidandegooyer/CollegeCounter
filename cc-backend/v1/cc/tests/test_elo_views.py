@@ -1,10 +1,13 @@
 """Elo endpoints not already covered by test_elo_tracking."""
 
 import uuid
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
+from rest_framework.test import APIClient
 
 from cc.models import Match, Participant, Player, Ranking, RankingItem, Season, Team
 from cc.views import (
@@ -14,7 +17,7 @@ from cc.views import (
     update_match_elos,
 )
 
-from .helpers import Fixtures, admin_settings, dev_client, past_season
+from .helpers import Fixtures, admin_settings, dev_client, past_season, token_client
 
 
 @admin_settings
@@ -127,6 +130,148 @@ class RankingSnapshotTests(Fixtures, TestCase):
         with patch("cc.views.elo.Ranking.objects.create", side_effect=RuntimeError):
             response = self.client.post(reverse("create_ranking_snapshot"))
         self.assertEqual(response.status_code, 500)
+
+
+@admin_settings
+class BackdatedSnapshotTests(Fixtures, TestCase):
+    def setUp(self):
+        self.make_base()  # Alpha 1000, Bravo 1200
+        self.client = dev_client()
+        self.now = timezone.now()
+
+    def play(self, days_ago, winner, team1=None, team2=None):
+        match = Match.objects.create(
+            team1=team1 or self.alpha,
+            team2=team2 or self.bravo,
+            winner=winner,
+            status="completed",
+            season=self.season,
+            date=self.now - timedelta(days=days_ago),
+        )
+        self.assertTrue(update_match_elos(match))
+        return match
+
+    def snapshot(self, days_ago):
+        return self.client.post(
+            reverse("create_ranking_snapshot"),
+            {"date": (self.now - timedelta(days=days_ago)).isoformat()},
+            format="json",
+        )
+
+    def standings(self):
+        return list(
+            RankingItem.objects.order_by("rank").values_list("rank", "team__name", "elo")
+        )
+
+    def elos(self):
+        return dict(Team.objects.values_list("name", "elo"))
+
+    def test_ranks_teams_by_their_elo_on_the_date(self):
+        self.play(10, self.alpha)
+        then = self.elos()
+        for days_ago in (3, 2, 1):
+            self.play(days_ago, self.alpha)
+        now = self.elos()
+        self.assertGreater(now["Alpha"], now["Bravo"])
+        self.assertGreater(then["Bravo"], then["Alpha"])
+
+        response = self.snapshot(5)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["untracked_matches"], 0)
+        self.assertEqual(
+            self.standings(), [(1, "Bravo", then["Bravo"]), (2, "Alpha", then["Alpha"])]
+        )
+        self.assertEqual(Ranking.objects.get().date, self.now - timedelta(days=5))
+        # Only the snapshot looks back; the teams keep their Elo
+        self.assertEqual(self.elos(), now)
+
+    def test_leaves_out_teams_that_first_played_later(self):
+        self.play(10, self.alpha)
+        late = Team.objects.create(name="Late", elo=1000)
+        self.play(1, late, team2=late)
+        self.snapshot(5)
+        self.assertEqual({name for _, name, _ in self.standings()}, {"Alpha", "Bravo"})
+
+    def test_counts_matches_it_cant_undo(self):
+        self.play(10, self.alpha)
+        legacy = self.play(1, self.alpha)
+        Match.objects.filter(id=legacy.id).update(
+            team1_elo_change=None, team2_elo_change=None
+        )
+        self.assertEqual(self.snapshot(5).json()["untracked_matches"], 1)
+
+    def test_rejects_bad_dates(self):
+        self.play(10, self.alpha)
+        for date in ("nope", "2026-13-45T00:00:00Z", 5, ["2026-01-01"]):
+            with self.subTest(date=date):
+                response = self.client.post(
+                    reverse("create_ranking_snapshot"), {"date": date}, format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.snapshot(-1).status_code, 400)
+        self.assertFalse(Ranking.objects.exists())
+
+
+@admin_settings
+class ManageSnapshotTests(Fixtures, TestCase):
+    def setUp(self):
+        self.make_base()
+        self.client = dev_client()
+        self.old, self.new = (self.ranking(days_ago) for days_ago in (7, 1))
+        for rank, team in enumerate((self.bravo, self.alpha), start=1):
+            RankingItem.objects.create(ranking=self.new, team=team, rank=rank, elo=team.elo)
+
+    def ranking(self, days_ago):
+        ranking = Ranking.objects.create(season=self.season)
+        ranking.date = timezone.now() - timedelta(days=days_ago)
+        ranking.save()
+        return ranking
+
+    def url(self, ranking):
+        return reverse("ranking_snapshot_detail", args=[ranking.id])
+
+    def test_list(self):
+        snapshots = self.client.get(reverse("list_ranking_snapshots")).json()["snapshots"]
+        self.assertEqual([s["id"] for s in snapshots], [str(self.new.id), str(self.old.id)])
+        self.assertEqual(snapshots[0]["team_count"], 2)
+        self.assertEqual(snapshots[0]["leader"]["name"], "Bravo")
+        self.assertEqual(snapshots[0]["season"]["name"], "Current Season")
+        self.assertEqual((snapshots[1]["team_count"], snapshots[1]["leader"]), (0, None))
+
+    def test_change_date_keeps_the_ranks(self):
+        date = timezone.now() - timedelta(days=30)
+        response = self.client.patch(
+            self.url(self.new), {"date": date.isoformat()}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["snapshot"]["team_count"], 2)
+        self.new.refresh_from_db()
+        self.assertEqual(self.new.date, date)
+        self.assertEqual(self.new.ranking_items.get(rank=1).team, self.bravo)
+
+    def test_change_date_rejects_bad_dates(self):
+        future = (timezone.now() + timedelta(days=1)).isoformat()
+        for data in ({}, {"date": None}, {"date": "nope"}, {"date": future}):
+            with self.subTest(data=data):
+                response = self.client.patch(self.url(self.new), data, format="json")
+                self.assertEqual(response.status_code, 400)
+
+    def test_delete(self):
+        self.assertEqual(self.client.delete(self.url(self.new)).status_code, 200)
+        self.assertEqual(Ranking.objects.get(), self.old)
+        self.assertFalse(RankingItem.objects.exists())
+        self.assertEqual(Team.objects.count(), 2)
+        self.assertEqual(self.client.delete(self.url(self.new)).status_code, 404)
+
+    def test_requires_admin(self):
+        url = self.url(self.new)
+        self.assertEqual(APIClient().get(reverse("list_ranking_snapshots")).status_code, 401)
+        client, patcher = token_client({"role": "base"})
+        self.addCleanup(patcher.stop)
+        self.assertEqual(client.get(reverse("list_ranking_snapshots")).status_code, 403)
+        self.assertEqual(client.patch(url, {}, format="json").status_code, 403)
+        self.assertEqual(client.delete(url).status_code, 403)
+        self.assertEqual(Ranking.objects.count(), 2)
 
 
 @admin_settings

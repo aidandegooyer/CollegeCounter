@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Activity,
   Calculator,
-  Camera,
   DatabaseZap,
   History,
   RadioTower,
@@ -15,7 +14,6 @@ import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import {
   calculateTeamElos,
   clearDatabase,
-  createRankingSnapshot,
   recalculateAllElos,
   resetPlayerElo,
   updateMatches,
@@ -74,30 +72,6 @@ const SECTIONS: { title: string; actions: Action[] }[] = [
           return `${r.updated_count} of ${r.total_processed} updated, ${r.error_count} errors.`;
         },
         refreshes: ["matches", "teams"],
-      },
-    ],
-  },
-  {
-    title: "Rankings",
-    actions: [
-      {
-        id: "snapshot",
-        icon: <Camera />,
-        title: "Take a ranking snapshot",
-        description:
-          "Saves the current Elo of every team active in the newest season as that season's latest rankings. Rank changes on the site compare against the latest snapshot.",
-        button: "Take snapshot",
-        confirm: {
-          title: "Take a ranking snapshot now?",
-          description:
-            "It becomes the latest week on the Rankings page, and rank changes are measured from it.",
-          confirmLabel: "Take snapshot",
-        },
-        run: async () => {
-          const r = await createRankingSnapshot();
-          return `Ranked ${r.teams_ranked} teams in ${r.season_name}.`;
-        },
-        refreshes: [],
       },
     ],
   },

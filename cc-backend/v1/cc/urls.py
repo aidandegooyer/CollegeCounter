@@ -58,6 +58,12 @@ urlpatterns = [
         views.create_ranking_snapshot,
         name="create_ranking_snapshot",
     ),
+    path("rankings/", views.list_ranking_snapshots, name="list_ranking_snapshots"),
+    path(
+        "rankings/<uuid:ranking_id>/",
+        views.ranking_snapshot_detail,
+        name="ranking_snapshot_detail",
+    ),
     path("merge-teams/", views.merge_teams, name="merge_teams"),
     path("competitions/", views.list_competitions, name="list_competitions"),
     path(
