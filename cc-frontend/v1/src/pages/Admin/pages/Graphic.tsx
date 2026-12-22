@@ -18,6 +18,7 @@ import {
   usePublicRankings,
   usePublicRankingItems,
 } from "@/services/hooks";
+import wordmark from "@/assets/cc_wordmark_stacked.png";
 import Logo from "@/components/Logo";
 import RankChange from "@/components/RankChange";
 import { fetchProxiedImage } from "@/services/api";
@@ -455,8 +456,8 @@ export default function GraphicPage() {
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-8">
                     <h1
                       className={cn(
-                        "font-block text-center text-6xl tracking-wide",
-                        mode === "25" ? "mb-4" : "mb-8",
+                        "font-block text-center tracking-wide",
+                        mode === "25" ? "mb-6 text-7xl" : "mb-8 text-6xl",
                       )}
                       style={{ color: style.titleColor }}
                     >
@@ -465,24 +466,24 @@ export default function GraphicPage() {
                     {isLoading ? (
                       <Spinner className="size-10 text-white" />
                     ) : mode === "25" ? (
-                      <div className="grid w-full grid-cols-5 gap-3">
+                      <div className="grid w-185 grid-cols-5 gap-2.5">
                         {topTeams.map((team, index) => (
                           <div
                             key={team.id}
-                            className="relative flex h-43 min-w-0 flex-col items-center rounded-lg border-2 px-2 pt-3"
+                            className="relative flex h-36 min-w-0 flex-col items-center rounded-lg border-2 px-1.5 pt-2"
                             style={{
                               color: style.textColor,
                               backgroundColor: style.rowColor,
                             }}
                           >
-                            <span className="absolute top-1.5 left-2.5 text-xl font-bold">
+                            <span className="absolute top-1 left-2 text-lg font-bold">
                               {index + 1}
                             </span>
                             {showRankChange &&
                               previousRanks[team.id] !== undefined && (
                                 <RankChange
                                   change={previousRanks[team.id] - (index + 1)}
-                                  className="absolute top-2 right-2 text-sm font-semibold [&_svg]:mr-0.5"
+                                  className="absolute top-1.5 right-1.5 text-sm font-semibold [&_svg]:mr-0.5"
                                   iconClassName="h-4 w-4"
                                 />
                               )}
@@ -490,14 +491,14 @@ export default function GraphicPage() {
                               <img
                                 src={pictureSrc(team.picture)}
                                 alt={team.name}
-                                className="mt-5 size-22 rounded-md object-contain"
+                                className="mt-5 size-19 rounded-md object-contain"
                                 crossOrigin="anonymous"
                               />
                             ) : (
-                              <Logo type="team" className="mt-5 size-22" />
+                              <Logo type="team" className="mt-5 size-19" />
                             )}
                             <span className="flex w-full flex-1 items-center justify-center">
-                              <span className="line-clamp-2 text-center text-sm leading-tight font-medium break-words">
+                              <span className="line-clamp-2 text-center text-[13px] leading-tight font-medium break-words">
                                 {team.name}
                               </span>
                             </span>
@@ -558,15 +559,17 @@ export default function GraphicPage() {
                     <div
                       className={cn(
                         "flex items-center",
-                        mode === "25" ? "mt-4" : "mt-8",
+                        mode === "25" ? "mt-7" : "mt-8",
                       )}
                       style={{ color: style.textColor }}
                     >
                       {mode === "25" ? (
-                        <>
-                          <Logo type="cc" className="size-12 rounded-md" />
-                          <h1 className="ml-3 text-4xl!">College Counter</h1>
-                        </>
+                        <img
+                          src={wordmark}
+                          alt="College Counter"
+                          // Evens out the blank space on the file's right
+                          className="h-26 translate-x-2"
+                        />
                       ) : (
                         <>
                           <Logo type="cc" className="h-24 w-24 rounded-md" />
