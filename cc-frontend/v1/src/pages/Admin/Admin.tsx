@@ -8,6 +8,7 @@ import {
   Flag,
   Image,
   LayoutDashboard,
+  ListOrdered,
   LogOut,
   Shield,
   Swords,
@@ -33,6 +34,7 @@ import PlayersPage from "./pages/Players";
 import EventsPage from "./pages/Events";
 import CompetitionsPage from "./pages/Competitions";
 import LeaguesPage from "./pages/Leagues";
+import RankingsPage from "./pages/Rankings";
 import ImportPage from "./pages/Import";
 import ToolsPage from "./pages/Tools";
 import GraphicPage from "./pages/Graphic";
@@ -46,6 +48,7 @@ const NAV = [
   { to: "/admin/events", label: "Events", icon: Trophy },
   { to: "/admin/competitions", label: "Competitions", icon: CalendarRange },
   { to: "/admin/leagues", label: "Leagues", icon: Flag },
+  { to: "/admin/rankings", label: "Rankings", icon: ListOrdered },
   { to: "/admin/import", label: "Import", icon: CloudDownload },
   { to: "/admin/tools", label: "Tools", icon: Wrench },
   { to: "/admin/graphic", label: "Graphic", icon: Image },
@@ -136,6 +139,7 @@ export default function Admin() {
               path="leagues/:league/:divisionId"
               element={<LeaguesPage />}
             />
+            <Route path="rankings" element={<RankingsPage />} />
             <Route path="import" element={<ImportPage />} />
             <Route path="tools" element={<ToolsPage />} />
             <Route path="graphic" element={<GraphicPage />} />

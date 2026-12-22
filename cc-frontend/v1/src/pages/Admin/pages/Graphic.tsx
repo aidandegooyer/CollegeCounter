@@ -22,7 +22,8 @@ import Logo from "@/components/Logo";
 import RankChange from "@/components/RankChange";
 import { fetchProxiedImage } from "@/services/api";
 import { isStoredPicture } from "@/lib/images";
-import { Field, PageHeader, Panel } from "../components/ui";
+import { cn } from "@/lib/utils";
+import { Field, PageHeader, Panel, Segmented } from "../components/ui";
 import { usePersistentState } from "../lib/persist";
 import { useToast } from "../lib/feedback";
 
@@ -42,18 +43,26 @@ function needsProxy(url: string) {
   }
 }
 
+type Mode = "10" | "25";
+
+const defaultTitle = (mode: Mode) => `TOP ${mode} TEAMS`;
+
 const DEFAULT_STYLE = {
-  title: "TOP 10 TEAMS",
+  title: defaultTitle("10"),
   titleColor: "#ffffff",
   textColor: "#ffffff",
   rowColor: "rgba(6, 10, 32, 0.85)",
   showRankChange: false,
+  // The top 25's own setting: its tiles have room for the arrows
+  showRankChange25: true,
 };
 
 export default function GraphicPage() {
   const toast = useToast();
   // Kept through a reload, so a half-made graphic isn't lost
   const [style, setStyle] = usePersistentState("graphic:style", DEFAULT_STYLE);
+  const [mode, setMode] = usePersistentState<Mode>("graphic:mode", "10");
+  const teamCount = Number(mode);
   const [backgroundImage, setBackgroundImage] = usePersistentState(
     "graphic:background",
     "",
@@ -74,6 +83,16 @@ export default function GraphicPage() {
     value: (typeof DEFAULT_STYLE)[K],
   ) => setStyle((prev) => ({ ...prev, [key]: value }));
 
+  const rankChangeKey = mode === "25" ? "showRankChange25" : "showRankChange";
+  // A look saved before a setting existed lacks it
+  const showRankChange = style[rankChangeKey] ?? DEFAULT_STYLE[rankChangeKey];
+
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    // Follow the mode, unless the title was changed to something else
+    if (style.title === defaultTitle(mode)) set("title", defaultTitle(next));
+  };
+
   const { data: seasonsData } = usePublicSeasons({
     sort: "start_date",
     order: "desc",
@@ -85,7 +104,13 @@ export default function GraphicPage() {
     { enabled: !!seasonFilter },
   );
 
-  const rankingWeekFilter = pickedRankingWeek ?? rankingsData?.results[0]?.id;
+  // A picked week that has since been deleted falls back to the newest
+  const pickedWeekGone =
+    !!rankingsData &&
+    pickedRankingWeek !== "current" &&
+    !rankingsData.results.some((r) => r.id === pickedRankingWeek);
+  const rankingWeekFilter =
+    (pickedWeekGone ? null : pickedRankingWeek) ?? rankingsData?.results[0]?.id;
   const isCurrentRankings =
     !rankingWeekFilter || rankingWeekFilter === "current";
 
@@ -94,7 +119,7 @@ export default function GraphicPage() {
       sort: "elo",
       order: "desc",
       page: 1,
-      page_size: 10,
+      page_size: teamCount,
       ...(seasonFilter && { season_id: seasonFilter }),
     },
     { enabled: isCurrentRankings },
@@ -105,7 +130,7 @@ export default function GraphicPage() {
       {
         ranking_id: rankingWeekFilter || "",
         page: 1,
-        page_size: 10,
+        page_size: teamCount,
         sort: "rank",
         order: "asc",
       },
@@ -129,7 +154,7 @@ export default function GraphicPage() {
       sort: "rank",
       order: "asc",
     },
-    { enabled: style.showRankChange && !!previousRankingId },
+    { enabled: showRankChange && !!previousRankingId },
   );
 
   const previousRanks: Record<string, number> = Object.fromEntries(
@@ -222,7 +247,7 @@ export default function GraphicPage() {
         backgroundColor: "#000000",
       });
       const link = document.createElement("a");
-      link.download = `college-counter-top-10-${new Date().toISOString().split("T")[0]}.png`;
+      link.download = `college-counter-top-${mode}-${new Date().toISOString().split("T")[0]}.png`;
       link.href = dataUrl;
       link.click();
     } catch (error) {
@@ -264,6 +289,15 @@ export default function GraphicPage() {
         <div className="space-y-4">
           <Panel title="Rankings">
             <div className="space-y-3">
+              <Segmented
+                size="sm"
+                value={mode}
+                onChange={changeMode}
+                options={[
+                  { value: "10", label: "Top 10" },
+                  { value: "25", label: "Top 25" },
+                ]}
+              />
               <Field label="Season">
                 <Select
                   value={seasonFilter}
@@ -308,8 +342,8 @@ export default function GraphicPage() {
               </Field>
               <label className="flex items-center gap-2 text-sm">
                 <Switch
-                  checked={style.showRankChange}
-                  onCheckedChange={(on) => set("showRankChange", on)}
+                  checked={showRankChange}
+                  onCheckedChange={(on) => set(rankChangeKey, on)}
                 />
                 Show rank change from the week before
               </label>
@@ -322,7 +356,9 @@ export default function GraphicPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setStyle(DEFAULT_STYLE)}
+                onClick={() =>
+                  setStyle({ ...DEFAULT_STYLE, title: defaultTitle(mode) })
+                }
                 title="Reset look"
               >
                 <RotateCcw />
@@ -418,13 +454,56 @@ export default function GraphicPage() {
                   />
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-8">
                     <h1
-                      className="font-block mb-8 text-center text-6xl tracking-wide"
+                      className={cn(
+                        "font-block text-center text-6xl tracking-wide",
+                        mode === "25" ? "mb-4" : "mb-8",
+                      )}
                       style={{ color: style.titleColor }}
                     >
                       {style.title}
                     </h1>
                     {isLoading ? (
                       <Spinner className="size-10 text-white" />
+                    ) : mode === "25" ? (
+                      <div className="grid w-full grid-cols-5 gap-3">
+                        {topTeams.map((team, index) => (
+                          <div
+                            key={team.id}
+                            className="relative flex h-43 min-w-0 flex-col items-center rounded-lg border-2 px-2 pt-3"
+                            style={{
+                              color: style.textColor,
+                              backgroundColor: style.rowColor,
+                            }}
+                          >
+                            <span className="absolute top-1.5 left-2.5 text-xl font-bold">
+                              {index + 1}
+                            </span>
+                            {showRankChange &&
+                              previousRanks[team.id] !== undefined && (
+                                <RankChange
+                                  change={previousRanks[team.id] - (index + 1)}
+                                  className="absolute top-2 right-2 text-sm font-semibold [&_svg]:mr-0.5"
+                                  iconClassName="h-4 w-4"
+                                />
+                              )}
+                            {team.picture && pictureSrc(team.picture) ? (
+                              <img
+                                src={pictureSrc(team.picture)}
+                                alt={team.name}
+                                className="mt-5 size-22 rounded-md object-contain"
+                                crossOrigin="anonymous"
+                              />
+                            ) : (
+                              <Logo type="team" className="mt-5 size-22" />
+                            )}
+                            <span className="flex w-full flex-1 items-center justify-center">
+                              <span className="line-clamp-2 text-center text-sm leading-tight font-medium break-words">
+                                {team.name}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     ) : (
                       <div className="w-150 space-y-2">
                         {topTeams.map((team, index) => (
@@ -460,7 +539,7 @@ export default function GraphicPage() {
                               </div>
                             </div>
                             <div className="flex items-center gap-3">
-                              {style.showRankChange &&
+                              {showRankChange &&
                                 previousRanks[team.id] !== undefined && (
                                   <RankChange
                                     change={previousRanks[team.id] - (index + 1)}
@@ -477,14 +556,26 @@ export default function GraphicPage() {
                       </div>
                     )}
                     <div
-                      className="mt-8 flex items-center"
+                      className={cn(
+                        "flex items-center",
+                        mode === "25" ? "mt-4" : "mt-8",
+                      )}
                       style={{ color: style.textColor }}
                     >
-                      <Logo type="cc" className="h-24 w-24 rounded-md" />
-                      <div className="ml-2">
-                        <h1 className="text-5xl!">College</h1>
-                        <h1 className="text-5xl!">Counter</h1>
-                      </div>
+                      {mode === "25" ? (
+                        <>
+                          <Logo type="cc" className="size-12 rounded-md" />
+                          <h1 className="ml-3 text-4xl!">College Counter</h1>
+                        </>
+                      ) : (
+                        <>
+                          <Logo type="cc" className="h-24 w-24 rounded-md" />
+                          <div className="ml-2">
+                            <h1 className="text-5xl!">College</h1>
+                            <h1 className="text-5xl!">Counter</h1>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -15,9 +15,11 @@ from ..models import (
     RankingItem,
 )
 from ..middleware import firebase_auth_required
+from .rankings import clean_snapshot_date
 
 import logging
 import statistics
+from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
@@ -593,21 +595,53 @@ def calculate_team_elos(request):
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def elo_changes_since(date):
+    """
+    How much each team's Elo has moved from matches played after `date`:
+    ({team_id: change}, untracked). Subtracting a team's change from its
+    current Elo gives its Elo as of then.
+
+    untracked counts matches since then whose Elo was applied before changes
+    were recorded, so their effect is missing. Elo set outside of matches
+    (edited by hand or seeded from players) isn't recorded at all.
+    """
+    changes = defaultdict(int)
+    untracked = 0
+    for team1_id, team2_id, change1, change2 in Match.objects.filter(
+        elo_applied=True, date__gt=date
+    ).values_list("team1_id", "team2_id", "team1_elo_change", "team2_elo_change"):
+        if change1 is None or change2 is None:
+            untracked += 1
+            continue
+        changes[team1_id] += change1
+        changes[team2_id] += change2
+    return changes, untracked
+
+
 @api_view(["POST"])
 @firebase_auth_required(min_role="admin")
 def create_ranking_snapshot(request):
     """
-    Create a ranking snapshot based on current team ELO values.
-    This captures the current state of team rankings for historical tracking.
+    Create a ranking snapshot of a season's teams by Elo: their current Elo,
+    or for a past date, their Elo as of then (see elo_changes_since).
 
     Optional request format:
     {
-        "season_id": "uuid", // Optional - specific season to capture rankings for
-        "name": "Custom Snapshot Name" // Optional - custom name for identification
+        "season_id": "uuid", // Optional - default the newest season
+        "date": "2026-10-05T12:00:00Z" // Optional - default now; not in the future
     }
+
+    The response's untracked_matches is how many matches since the date
+    couldn't be undone; above 0, the Elo is approximate.
     """
     try:
         season_id = request.data.get("season_id")
+        date = None
+        if request.data.get("date"):
+            try:
+                date = clean_snapshot_date(request.data.get("date"))
+            except ValueError as e:
+                return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         # Get the season if specified, otherwise use the most recent season
         season = None
@@ -628,40 +662,42 @@ def create_ranking_snapshot(request):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Only rank teams that are active in this season (participant or match),
-        # ordered by current ELO descending
+        # Only rank teams that are active in this season (participant or match)
         season_matches = Match.objects.filter(season=season)
-        teams = (
-            Team.objects.filter(elo__gt=0)
-            .filter(
-                models.Q(
-                    id__in=Participant.objects.filter(season=season).values("team_id")
-                )
-                | models.Q(id__in=season_matches.values("team1_id"))
-                | models.Q(id__in=season_matches.values("team2_id"))
-            )
-            .order_by("-elo")
+        if date:
+            season_matches = season_matches.filter(date__lte=date)
+        teams = Team.objects.filter(
+            models.Q(id__in=Participant.objects.filter(season=season).values("team_id"))
+            | models.Q(id__in=season_matches.values("team1_id"))
+            | models.Q(id__in=season_matches.values("team2_id"))
         )
 
-        if not teams.exists():
+        changes, untracked = elo_changes_since(date) if date else ({}, 0)
+        elos = [(team, team.elo - changes.get(team.id, 0)) for team in teams]
+        ranked = sorted(
+            ((team, elo) for team, elo in elos if elo > 0),
+            key=lambda row: (-row[1], row[0].name.lower()),
+        )
+
+        if not ranked:
             return Response(
                 {"error": f"No teams with ELO ratings found in season {season.name}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Create the ranking record
-        ranking = Ranking.objects.create(season=season)
-
-        # Create ranking items for each team
-        ranking_items_created = 0
-        for rank, team in enumerate(teams, start=1):
-            RankingItem.objects.create(
-                ranking=ranking, team=team, rank=rank, elo=team.elo
+        with transaction.atomic():
+            ranking = Ranking.objects.create(season=season)
+            if date:
+                # The field is auto_now_add, so create() always stores now
+                ranking.date = date
+                ranking.save(update_fields=["date"])
+            RankingItem.objects.bulk_create(
+                RankingItem(ranking=ranking, team=team, rank=rank, elo=elo)
+                for rank, (team, elo) in enumerate(ranked, start=1)
             )
-            ranking_items_created += 1
 
         logger.info(
-            f"Created ranking snapshot with {ranking_items_created} teams for season {season.name}"
+            f"Created ranking snapshot with {len(ranked)} teams for season {season.name}"
         )
 
         return Response(
@@ -669,9 +705,10 @@ def create_ranking_snapshot(request):
                 "success": True,
                 "ranking_id": str(ranking.id),
                 "season_name": season.name,
-                "teams_ranked": ranking_items_created,
+                "teams_ranked": len(ranked),
                 "snapshot_date": ranking.date.isoformat(),
-                "message": f"Ranking snapshot created successfully with {ranking_items_created} teams",
+                "untracked_matches": untracked,
+                "message": f"Ranking snapshot created successfully with {len(ranked)} teams",
             }
         )
 
