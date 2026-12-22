@@ -46,6 +46,15 @@ updates:
           - "protobuf"
       backend-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # firebase-admin pins an exact httpx version, so a newer one can't be
+      # installed. Bump it together with firebase-admin. (Security updates
+      # aren't affected by this.)
+      - dependency-name: httpx
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
 
   - package-ecosystem: docker
     directories:
