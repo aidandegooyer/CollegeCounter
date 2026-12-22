@@ -377,6 +377,15 @@ class CreateEventAndCompetitionTests(Fixtures, TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertNotIn("season_id", response.json())
 
+    def test_create_private_event(self):
+        data = {"name": "Cup", "start_date": "2025-10-01T00:00:00Z", "end_date": "2025-10-02T00:00:00Z"}
+        url = reverse("create_event")
+        self.client.post(url, {**data, "is_public": False}, format="json")
+        self.assertFalse(Event.objects.get().custom_details.is_public)
+
+        event_id = self.client.post(url, {**data, "is_public": True}, format="json").json()["id"]
+        self.assertFalse(CustomEvent.objects.filter(event_id=event_id).exists())
+
     def test_create_event_errors(self):
         url = reverse("create_event")
         self.assertEqual(self.client.post(url, {"name": "x"}, format="json").status_code, 400)

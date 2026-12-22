@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/shadcn-io/spinner";
 import {
   Dialog,
@@ -118,6 +119,8 @@ export function NewSeasonButton({
   );
 }
 
+const EMPTY_EVENT = { name: "", start: "", end: "", isPublic: true };
+
 export function NewEventButton({
   seasonId,
   onCreated,
@@ -128,7 +131,7 @@ export function NewEventButton({
   iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", start: "", end: "" });
+  const [form, setForm] = useState(EMPTY_EVENT);
   const [saving, setSaving] = useState(false);
   const refresh = useRefresh();
   const toast = useToast();
@@ -141,12 +144,13 @@ export function NewEventButton({
         start_date: form.start,
         end_date: form.end,
         season_id: seasonId || undefined,
+        is_public: form.isPublic,
       });
       await refresh("events");
       onCreated(event.id);
       toast.success(`Created event ${event.name}`, "Add its page details from Events.");
       setOpen(false);
-      setForm({ name: "", start: "", end: "" });
+      setForm(EMPTY_EVENT);
     } catch (err) {
       toast.error("Couldn't create the event", apiError(err, "Try again."));
     } finally {
@@ -209,6 +213,19 @@ export function NewEventButton({
                 />
               </Field>
             </div>
+            <label className="flex items-center justify-between gap-3">
+              <span>
+                <span className="block text-sm font-medium">Public</span>
+                <span className="text-muted-foreground block text-xs">
+                  Turn off to hide the event's page. Its matches still show and
+                  count toward Elo.
+                </span>
+              </span>
+              <Switch
+                checked={form.isPublic}
+                onCheckedChange={(isPublic) => setForm({ ...form, isPublic })}
+              />
+            </label>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel

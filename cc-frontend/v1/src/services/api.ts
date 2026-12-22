@@ -287,6 +287,7 @@ export interface CreateEventRequest {
   description?: string;
   season_id?: string;
   picture?: string;
+  is_public?: boolean; // False hides it from the public site
 }
 
 export interface CreateEventResponse {

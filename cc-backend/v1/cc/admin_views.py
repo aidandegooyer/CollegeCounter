@@ -1,6 +1,7 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from django.db import transaction
 from django.http import HttpResponse
 from .models import Team, Player, Event, CustomEvent, Season
 from .middleware import firebase_auth_required
@@ -557,6 +558,7 @@ def create_event(request):
         "description": "Event description", // Optional
         "season_id": "uuid", // Optional
         "picture": "https://...", // Optional
+        "is_public": true, // Optional - false hides it from the public site
     }
     """
     try:
@@ -596,8 +598,12 @@ def create_event(request):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Create the event
-        event = Event.objects.create(**event_data)
+        # Create the event. Visibility is kept in its custom details; an event
+        # without any is public.
+        with transaction.atomic():
+            event = Event.objects.create(**event_data)
+            if request.data.get("is_public") is False:
+                CustomEvent.objects.create(event=event, is_public=False)
 
         # Return created event data
         response_data = {
