@@ -1,14 +1,14 @@
 anyio==4.16.0
 asgiref==3.14.0
 attrs==26.1.0
-boto3==1.45.3
-botocore==1.45.3
+boto3==1.45.8
+botocore==1.45.8
 CacheControl==0.15.0
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
 cryptography==50.0.2
-dj-database-url==3.1.2
+dj-database-url==3.2.0
 Django==6.1.4
 django-cors-headers==4.9.0
 djangorestframework==3.18.3
@@ -30,7 +30,7 @@ h2==4.4.1
 hpack==4.2.0
 httpcore==1.0.9
 httpx==0.28.1
-hyperframe==6.1.0
+hyperframe==6.2.1
 idna==3.22
 inflection==0.6.1
 jmespath==1.1.0
@@ -41,7 +41,7 @@ opentelemetry-api==1.46.2
 packaging==26.4
 pillow==13.0.0
 proto-plus==1.29.0
-protobuf==7.37.0
+protobuf==7.37.1
 psycopg2-binary==2.9.13
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
@@ -52,8 +52,8 @@ python-dotenv==1.2.4
 pyyaml==6.0.5
 referencing==0.37.0
 requests==2.34.2
-rpds-py==2026.9.1
-s3transfer==0.19.4
+rpds-py==2026.12.2
+s3transfer==0.19.5
 six==1.17.0
 sqlparse==0.6.1
 typing_extensions==4.16.0
